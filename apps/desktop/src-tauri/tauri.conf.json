@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "NetMesh",
+  "productName": "Oryxa",
   "version": "0.1.0",
-  "identifier": "app.netmesh.desktop",
+  "identifier": "in.oryxa.desktop",
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
@@ -10,15 +10,23 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "NetMesh",
+        "title": "Oryxa",
         "width": 800,
         "height": 600
       }
     ],
     "security": {
       "csp": null
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["oryxa"]
+      }
     }
   },
   "bundle": {
