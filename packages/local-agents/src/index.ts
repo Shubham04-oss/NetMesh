@@ -9,7 +9,7 @@ export function workspaceAgent(prompt: string, cwd: string, extra: Options = {})
       systemPrompt: {
         type: "preset",
         preset: "claude_code",
-        append: "You are NetMesh's workspace agent. Explore and explain; never modify files.",
+        append: "You are Oryxa's workspace agent. Explore and explain; never modify files.",
       },
       allowedTools: ["Read", "Glob", "Grep"],
       disallowedTools: ["Write", "Edit", "Bash", "NotebookEdit"],

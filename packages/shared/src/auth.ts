@@ -52,7 +52,7 @@ export const Ok = z.object({ ok: z.literal(true) });
 export const ApiError = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 // OAuth redirect URI registered in WorkOS: the desktop deep link.
-export const OAUTH_REDIRECT_URI = "netmesh://auth/callback";
+export const OAUTH_REDIRECT_URI = "oryxa://auth/callback";
 
 export type Ok = z.infer<typeof Ok>;
 export type ApiError = z.infer<typeof ApiError>;

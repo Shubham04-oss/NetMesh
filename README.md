@@ -1,5 +1,7 @@
 # NetMesh
 
+Internal codename for **Oryxa** ([oryxa.in](https://oryxa.in)). User-facing names, the bundle ID (`in.oryxa.desktop`), the deep-link scheme (`oryxa://`) and domains all use Oryxa; NetMesh appears only in the repo and package names (`@netmesh/*`).
+
 Desktop agent app: a Tauri 2 shell, cloud agents on Cloudflare Workers, and local agents driven through existing agent SDKs.
 
 | Path | What |
