@@ -3,5 +3,10 @@
   "name": "netmesh-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "compatibility_flags": ["nodejs_compat"]
+  "compatibility_flags": ["nodejs_compat"],
+  // WORKOS_API_KEY is a secret: `wrangler secret put WORKOS_API_KEY` (local: .dev.vars)
+  "vars": { "WORKOS_CLIENT_ID": "" },
+  "secrets": { "required": ["WORKOS_API_KEY"] },
+  // Per-IP limit on sign-in, sign-up, magic and password routes. namespace_id is any account-unique integer string.
+  "ratelimits": [{ "name": "AUTH_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }]
 }
