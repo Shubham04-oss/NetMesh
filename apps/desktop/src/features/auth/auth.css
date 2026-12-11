@@ -1,0 +1,806 @@
+/* Sign-in flow, rebuilt from the oryxa design (SignIn.dc.html). Everything is scoped under .ox-auth.
+   Token names follow ds/oryxa-website-language/tokens.json. Where SignIn.dc.html uses its own neutral greys
+   (#000 page, #ededed ink, #a1a1a6 / #8a8a8f muted) instead of the indigo night inks, the screen's values win. */
+.ox-auth {
+  --ox-brand-space: #04050f;
+  --ox-page: #000;
+  --ox-ink-strong: #fff;
+  --ox-ink: #ededed;
+  --ox-ink-2: #a1a1a6;
+  --ox-ink-3: #8a8a8f;
+  --ox-placeholder: #7d7d84;
+  --ox-hair: #ffffff14;
+  --ox-gold-deep: #d98e62;
+  --ox-error: #f0b8b3;
+  --ox-error-ring: #e4aaa6;
+  --ox-font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --ox-radius-product: 14px;
+  --ox-radius-pill: 9999px;
+  --ox-space-2: 8px;
+  --ox-space-3: 12px;
+  --ox-space-5: 20px;
+  --ox-space-8: 32px;
+  --ox-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ox-press: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ox-side: 460px;
+
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  background: var(--ox-page);
+  color: var(--ox-ink);
+  font-family: var(--ox-font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+.ox-auth *,
+.ox-auth *::before,
+.ox-auth *::after {
+  box-sizing: border-box;
+}
+.ox-auth :focus-visible {
+  outline: 2px solid #ffffffb3;
+  outline-offset: 2px;
+}
+.ox-auth h1 {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  color: var(--ox-ink-strong);
+  text-wrap: balance;
+}
+.ox-auth h1:focus {
+  outline: none;
+}
+.ox-auth p {
+  text-wrap: pretty;
+}
+.ox-auth button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+  -webkit-tap-highlight-color: transparent;
+  transition: scale 0.16s var(--ox-press), background-color 0.16s ease, box-shadow 0.16s ease;
+}
+.ox-auth button:not(:disabled):active {
+  scale: 0.97;
+}
+.ox-auth button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ox-lead {
+  margin: -4px 0 10px;
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: var(--ox-ink-2);
+}
+.ox-lead b {
+  color: var(--ox-ink);
+  font-weight: 500;
+}
+.ox-foot {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--ox-ink-2);
+}
+
+/* Buttons */
+.ox-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 50px;
+  border-radius: var(--ox-radius-pill);
+  font-size: 14.5px;
+  font-weight: 500;
+}
+.ox-primary {
+  margin-top: 4px;
+  background: linear-gradient(180deg, #fff, #e4e4e7);
+  color: #000 !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 0 #fff inset, 0 8px 24px -10px #ffffff40;
+}
+.ox-ghost {
+  background: #ffffff08;
+  color: var(--ox-ink);
+  box-shadow: inset 0 0 0 0.5px #ffffff1c;
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+}
+.ox-ghost-note {
+  position: absolute;
+  right: 18px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ox-ink-3);
+}
+.ox-linkish {
+  padding: 0;
+  background: transparent;
+  color: var(--ox-ink);
+  font-weight: 500;
+}
+.ox-linkish.ox-muted {
+  color: var(--ox-ink-2);
+  font-weight: 400;
+}
+@media (hover: hover) {
+  .ox-ghost:hover {
+    background: #ffffff0f;
+  }
+  .ox-arr {
+    transition: translate 0.2s var(--ox-ease);
+  }
+  .ox-primary:hover .ox-arr {
+    translate: 3px 0;
+  }
+  .ox-linkish:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* Busy label/icon swap */
+.ox-sw {
+  display: inline-grid;
+  place-items: center;
+}
+.ox-sw > * {
+  grid-area: 1/1;
+  display: flex;
+  transition: opacity 0.2s ease-in-out, translate 0.2s ease-in-out, scale 0.2s ease-in-out, filter 0.2s ease-in-out;
+}
+[data-busy="true"] .ox-sw-a {
+  opacity: 0;
+  filter: blur(2px);
+  translate: 0 -4px;
+}
+[data-busy="false"] .ox-sw-b {
+  opacity: 0;
+  filter: blur(2px);
+  translate: 0 4px;
+}
+[data-busy] .ox-ic {
+  translate: none !important;
+}
+[data-busy="true"] .ox-ic.ox-sw-a,
+[data-busy="false"] .ox-ic.ox-sw-b {
+  scale: 0.25;
+}
+.ox-spin {
+  animation: ox-spin 0.7s linear infinite;
+}
+@keyframes ox-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* Fields */
+.ox-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ox-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--ox-ink-2);
+}
+.ox-input {
+  width: 100%;
+  height: 50px;
+  border-radius: var(--ox-radius-product);
+  padding: 0 16px;
+  border: 1px solid transparent;
+  background: #ffffff05;
+  box-shadow: inset 0 0 0 0.5px var(--ox-hair);
+  color: var(--ox-ink);
+  font: inherit;
+  font-size: 14.5px;
+  outline: 0;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.ox-input:focus {
+  background: #ffffff0a;
+  box-shadow: inset 0 0 0 0.5px #ffffff40, 0 0 0 4px #ffffff08;
+}
+.ox-input::placeholder {
+  color: var(--ox-placeholder);
+}
+.ox-input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--ox-error-ring);
+}
+.ox-pw {
+  position: relative;
+}
+.ox-pw .ox-input {
+  padding-inline-end: 52px;
+}
+.ox-pw-toggle {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--ox-radius-pill);
+  background: transparent;
+  color: var(--ox-ink-2);
+  display: grid;
+  place-items: center;
+}
+.ox-bars {
+  display: flex;
+  gap: 4px;
+}
+.ox-bars i {
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: #ffffff14;
+  transition: background-color 0.25s ease;
+}
+.ox-bars i[data-on="true"] {
+  background: var(--ox-ink);
+}
+.ox-help {
+  font-size: 12.5px;
+  color: var(--ox-ink-3);
+}
+.ox-code {
+  display: flex;
+  gap: 8px;
+}
+.ox-code .ox-input {
+  width: 0;
+  flex: 1;
+  height: 56px;
+  padding: 0;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.ox-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13.5px;
+  color: var(--ox-ink-2);
+}
+.ox-tabular {
+  font-variant-numeric: tabular-nums;
+}
+.ox-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ox-ink-3);
+  font-size: 12px;
+}
+.ox-or::before,
+.ox-or::after {
+  content: "";
+  flex: 1;
+  height: 0.5px;
+  background: #ffffff1a;
+}
+.ox-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Error reveal under a field group */
+.ox-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: -8px;
+  transition: grid-template-rows 0.25s var(--ox-ease);
+}
+.ox-reveal[data-on="true"] {
+  grid-template-rows: 1fr;
+}
+.ox-reveal > * {
+  overflow: hidden;
+  min-height: 0;
+}
+.ox-error {
+  margin: 0;
+  padding-top: 8px;
+  font-size: 12.5px;
+  color: var(--ox-error);
+}
+.ox-error .ox-linkish {
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ox-msg {
+  opacity: 0;
+  transition: opacity 0.28s ease-out;
+}
+.ox-reveal[data-on="true"] .ox-msg {
+  opacity: 1;
+}
+.ox-notice {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--ox-radius-product);
+  background: #ffffff08;
+  box-shadow: inset 0 0 0 0.5px var(--ox-hair);
+  color: var(--ox-ink);
+  font-size: 13.5px;
+}
+.ox-shake {
+  animation: ox-shake 0.28s linear;
+}
+@keyframes ox-shake {
+  28.57% {
+    translate: 6px 0;
+  }
+  57.14% {
+    translate: -6px 0;
+  }
+  78.57% {
+    translate: 4px 0;
+  }
+}
+
+/* Entrance */
+.ox-in {
+  animation: ox-in 0.5s var(--ox-ease) both;
+  animation-delay: var(--d, 0ms);
+}
+.ox-fade-in {
+  animation: ox-fadein 0.7s ease both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes ox-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+    filter: blur(4px);
+  }
+}
+@keyframes ox-fadein {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Side column and pages */
+.ox-side {
+  position: relative;
+  z-index: 1;
+  width: 640px;
+  max-width: 100%;
+  min-height: 100vh;
+  padding: 32px 56px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  transition: opacity 0.4s ease-in, filter 0.4s ease-in, scale 0.4s ease-in, visibility 0s linear 0.4s;
+}
+.ox-glow {
+  position: absolute;
+  left: -60px;
+  right: -60px;
+  top: -180px;
+  height: 360px;
+  background: radial-gradient(50% 50% at 50% 50%, #ffffff0e 0%, #ffffff04 45%, #ffffff00 72%);
+  pointer-events: none;
+}
+.ox-brand {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.ox-footer {
+  position: relative;
+  font-size: 12.5px;
+  color: var(--ox-ink-3);
+}
+.ox-pages {
+  position: relative;
+  display: grid;
+  width: 400px;
+  max-width: 100%;
+  margin: auto;
+}
+.ox-page {
+  grid-area: 1/1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  transition: opacity 0.25s var(--ox-ease), translate 0.25s var(--ox-ease), filter 0.25s var(--ox-ease), visibility 0s;
+}
+.ox-page[data-on="false"] {
+  opacity: 0;
+  filter: blur(3px);
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.25s var(--ox-ease), translate 0.25s var(--ox-ease), filter 0.25s var(--ox-ease), visibility 0s linear 0.25s;
+}
+.ox-page[data-side="before"] {
+  translate: -8px 0;
+}
+.ox-page[data-side="after"] {
+  translate: 8px 0;
+}
+.ox-pages[data-scenic="true"] .ox-page[data-on="true"] {
+  transition-delay: 0.55s;
+}
+[data-phase="jump"] > .ox-side {
+  opacity: 0;
+  filter: blur(6px);
+  scale: 0.98;
+  visibility: hidden;
+}
+
+/* Scene: the picture to the right of the form (the design's three Space plates). */
+.ox-scene {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: calc(100% - var(--ox-side));
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 34%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 34%);
+  animation: ox-fadein 0.7s ease both;
+}
+.ox-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #0000 55%, #000000cc 100%);
+  pointer-events: none;
+}
+.ox-scn {
+  position: absolute;
+  inset: 0;
+  background: var(--ox-brand-space) center 58% / cover no-repeat;
+  opacity: 0;
+  scale: 1.18;
+  filter: blur(10px) brightness(1);
+  transition: opacity 0.7s cubic-bezier(0.7, 0, 0.84, 0), scale 0.7s cubic-bezier(0.7, 0, 0.84, 0),
+    rotate 0.7s cubic-bezier(0.7, 0, 0.84, 0), filter 0.7s ease-in;
+}
+.ox-scn.bg-in {
+  transform-origin: 50% 49%;
+  background-image: url("./assets/scene-galaxy-tilted.webp");
+}
+.ox-scn.bg-up {
+  transform-origin: 51% 50%;
+  background-image: url("./assets/scene-nebula-ring.webp");
+}
+.ox-scn.bg-code {
+  transform-origin: 45.4% 60%;
+  background-image: url("./assets/scene-eclipse-corona.webp");
+}
+.ox-scn.bg-in[data-s="idle"] {
+  scale: 1.25;
+  rotate: 12deg;
+}
+.ox-scn.bg-up[data-s="idle"] {
+  scale: 0.6;
+}
+.ox-scn.bg-code[data-s="idle"] {
+  scale: 1.1;
+  filter: blur(8px) brightness(2.2);
+}
+.ox-scn.bg-in[data-s="out"] {
+  scale: 0.7;
+  rotate: -24deg;
+  filter: blur(8px) brightness(1);
+}
+.ox-scn.bg-up[data-s="out"] {
+  scale: 1.7;
+  filter: blur(10px) brightness(1.2);
+}
+.ox-scn.bg-code[data-s="out"] {
+  scale: 0.88;
+  filter: blur(6px) brightness(0.25);
+}
+.ox-scn[data-s="on"] {
+  opacity: 1;
+  scale: 1;
+  rotate: 0deg;
+  filter: blur(0) brightness(1);
+  transition: opacity 1.1s cubic-bezier(0.16, 1, 0.3, 1) 0.45s, scale 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.45s,
+    rotate 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.45s, filter 1.1s cubic-bezier(0.16, 1, 0.3, 1) 0.45s;
+}
+[data-phase="jump"] .ox-scn[data-s="on"] {
+  scale: 1.7;
+  filter: blur(6px) brightness(1.15);
+  transition: scale 1.3s cubic-bezier(0.7, 0, 0.84, 0), rotate 1.3s cubic-bezier(0.7, 0, 0.84, 0), filter 1.3s cubic-bezier(0.7, 0, 0.84, 0);
+}
+[data-phase="jump"] .ox-scn.bg-in[data-s="on"] {
+  rotate: -14deg;
+}
+[data-phase="jump"] .ox-scn.bg-code[data-s="on"] {
+  filter: blur(5px) brightness(0.35);
+}
+
+/* Glass chip and caption over each scene */
+.ox-ovl {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  translate: 0 8px;
+  filter: blur(3px);
+  pointer-events: none;
+  transition: opacity 0.3s ease, translate 0.3s ease, filter 0.3s ease;
+}
+.ox-ovl[data-s="on"] {
+  opacity: 1;
+  translate: 0 0;
+  filter: none;
+  transition: opacity 0.6s var(--ox-ease) 0.95s, translate 0.6s var(--ox-ease) 0.95s, filter 0.6s var(--ox-ease) 0.95s;
+}
+[data-phase="jump"] .ox-ovl {
+  opacity: 0;
+  transition-delay: 0s;
+}
+.ox-glass {
+  position: absolute;
+  top: 40px;
+  right: 40px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px 8px 8px;
+  border-radius: var(--ox-radius-pill);
+  background: #1c1c1fb8;
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+  box-shadow: inset 0 0 0 0.5px #ffffff12, 0 8px 24px -12px #000000cc;
+  line-height: 1.35;
+}
+.ox-orb {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff 0%, #bdbdc4 45%, #2a2a2e 100%);
+  box-shadow: inset 0 1px 0 #ffffff66, inset 0 -4px 10px #00000066, 0 10px 24px -10px #bdbdc488;
+}
+.ox-glass b {
+  display: block;
+  color: #fff;
+  font-weight: 600;
+}
+.ox-glass span span,
+.ox-glass small {
+  color: var(--ox-ink-2);
+  font-size: 13px;
+}
+.ox-glass em {
+  font-style: normal;
+  color: var(--ox-gold-deep);
+}
+.ox-caption {
+  position: absolute;
+  right: 56px;
+  bottom: 48px;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  text-align: end;
+}
+.ox-caption strong {
+  color: #fff;
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.ox-caption span {
+  color: #c7c7cc;
+  font-size: 15px;
+}
+
+/* Light-speed streaks: a burst on scene change, the jump on success */
+.ox-warp {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ox-auth[data-from="in"] {
+  --t1: #ffe9c7;
+  --t2: #b7a3d6cc;
+  --r0: 20px;
+  --sw: 30deg;
+  --wm: 1;
+  --lm: 1;
+  --fx: 0.5;
+  --fy: 49%;
+}
+.ox-auth[data-from="up"] {
+  --t1: #f6c08a;
+  --t2: #a99be8cc;
+  --r0: 130px;
+  --sw: 0deg;
+  --wm: 1.3;
+  --lm: 0.8;
+  --fx: 0.51;
+  --fy: 50%;
+}
+.ox-auth[data-from="code"] {
+  --t1: #fff;
+  --t2: #f4eef0aa;
+  --r0: 95px;
+  --sw: 0deg;
+  --wm: 0.6;
+  --lm: 1.7;
+  --fx: 0.454;
+  --fy: 60%;
+}
+.ox-warp i {
+  position: absolute;
+  left: calc(var(--ox-side) + (100% - var(--ox-side)) * var(--fx));
+  top: var(--fy);
+  width: calc(var(--w) * var(--wm));
+  height: calc(var(--l) * var(--lm));
+  margin-left: calc(var(--w) * var(--wm) / -2);
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fff0, var(--t2) 65%, var(--t1));
+  opacity: 0;
+  transform-origin: 50% 0;
+}
+.ox-warp[data-go="burst"] i {
+  animation: ox-streak 0.7s cubic-bezier(0.55, 0, 1, 0.45) calc(var(--d) * 0.35) both;
+}
+.ox-warp[data-go="jump"] i {
+  animation: ox-streak 0.9s cubic-bezier(0.5, 0, 0.9, 0.4) var(--d) both;
+}
+@keyframes ox-streak {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(var(--r0)) scaleY(0.15);
+  }
+  25% {
+    opacity: var(--o);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(calc(var(--a) + var(--sw))) translateY(75vmax) scaleY(2.6);
+  }
+}
+.ox-dark {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  background: #000;
+}
+.ox-dark[data-on="true"] {
+  opacity: 1;
+}
+
+/* Boot: restoring the session */
+.ox-boot {
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ox-ink-2);
+}
+
+@media (max-width: 860px) {
+  .ox-scene {
+    top: 0;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: 34vh;
+    min-height: 230px;
+    -webkit-mask-image: linear-gradient(180deg, #000 48%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 48%, transparent 100%);
+  }
+  .ox-scene::after,
+  .ox-ovl {
+    display: none;
+  }
+  .ox-side {
+    padding: 18px 20px 20px;
+    gap: 20px;
+  }
+  .ox-pages {
+    margin: calc(34vh - 58px) auto 0;
+  }
+  .ox-footer {
+    margin-top: auto;
+  }
+  .ox-input {
+    font-size: 16px;
+  }
+  .ox-auth h1 {
+    font-size: 30px;
+  }
+  .ox-warp i {
+    left: calc(100% * var(--fx));
+    top: calc(34vh * 0.5);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ox-ghost,
+  .ox-glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #141416;
+  }
+}
+@media (forced-colors: active) {
+  .ox-auth button,
+  .ox-btn,
+  .ox-input {
+    border-color: CanvasText;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ox-in,
+  .ox-fade-in,
+  .ox-scene {
+    animation: ox-fadein 0.2s ease both;
+    animation-delay: 0ms;
+  }
+  .ox-page {
+    translate: none !important;
+    filter: none !important;
+  }
+  .ox-pages[data-scenic="true"] .ox-page[data-on="true"] {
+    transition-delay: 0s;
+  }
+  .ox-shake {
+    animation: none;
+  }
+  .ox-sw > * {
+    translate: none !important;
+    scale: none !important;
+  }
+  .ox-scn,
+  .ox-scn[data-s],
+  [data-phase="jump"] .ox-scn[data-s="on"] {
+    scale: 1 !important;
+    rotate: 0deg !important;
+    filter: none !important;
+    transition: opacity 0.3s ease !important;
+  }
+  .ox-warp {
+    display: none;
+  }
+  .ox-ovl {
+    translate: none !important;
+    filter: none !important;
+  }
+}
