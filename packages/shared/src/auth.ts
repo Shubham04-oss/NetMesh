@@ -26,7 +26,7 @@ export const AuthResult = z.discriminatedUnion("status", [
   z.object({ status: z.literal("authenticated"), user: User, session: Session }),
   z.object({
     status: z.literal("email_verification_required"),
-    email: z.email(),
+    email: z.string(), // may be "" when WorkOS omits it (OAuth, email verify)
     pendingAuthenticationToken: z.string(),
   }),
 ]);
@@ -53,3 +53,6 @@ export const ApiError = z.object({ error: z.object({ code: z.string(), message: 
 
 // OAuth redirect URI registered in WorkOS: the desktop deep link.
 export const OAUTH_REDIRECT_URI = "netmesh://auth/callback";
+
+export type Ok = z.infer<typeof Ok>;
+export type ApiError = z.infer<typeof ApiError>;
