@@ -1,0 +1,32 @@
+/* Oryxa workspace tokens, taken from the "oryxa three-pane workspace" design (Main/Chat/Search .dc.html). */
+:root {
+  --ox-font: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --ox-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --ox-ink: #ededed;
+  --ox-ink-strong: #ffffff;
+  --ox-ink-body: #d4d4d8;
+  --ox-ink-soft: #c7c7cc;
+  --ox-ink-quiet: #a1a1a6;
+  --ox-ink-muted: #8a8a8f;
+  --ox-ink-faint: #7d7d84;
+
+  --ox-accent: #d98e62;
+  --ox-needs: #f0b894;
+  --ox-needs-bg: #d98e621a;
+  --ox-ok: #6fd0a0;
+  --ox-danger: #f0b8b3;
+  --ox-progress: #a3b2f5;
+
+  --ox-hair: #ffffff12;
+  --ox-glass: #141416f2;
+
+  /* Pane fills (opaque; see global.css for the native-material variants). */
+  --ox-window-bg: linear-gradient(180deg, #0c0c0e 0%, #070708 34%, #030304 66%, #000000 100%);
+  --ox-main-bg: linear-gradient(180deg, #040405 0%, #000000 45%);
+
+  --ox-sphere: radial-gradient(circle at 34% 28%, #ffffff 0%, #bdbdc4 45%, #2a2a2e 100%);
+
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --press: cubic-bezier(.2, .8, .2, 1);
+}
