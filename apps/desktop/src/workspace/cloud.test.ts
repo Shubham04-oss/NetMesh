@@ -25,4 +25,9 @@ describe("cloud", () => {
   it("reports an ended session", async () => {
     expect(await run(new Response("{}", { status: 401 }))).toEqual([expect.objectContaining({ type: "error", message: "Your session ended. Sign in again." })]);
   });
+
+  it("shows the API's message when a usage limit is hit", async () => {
+    const res = Response.json({ error: { code: "rate_limited", message: "Limit hit." } }, { status: 429 });
+    expect(await run(res)).toEqual([expect.objectContaining({ type: "error", message: "Limit hit." })]);
+  });
 });

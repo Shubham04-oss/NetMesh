@@ -5,8 +5,16 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   // Secrets: `wrangler secret put WORKOS_API_KEY` and `wrangler secret put ANTHROPIC_API_KEY` (local: .dev.vars)
-  "vars": { "WORKOS_CLIENT_ID": "", "MASTRA_TELEMETRY_DISABLED": "1" },
+  // ATLAS_DAILY_LIMIT: Atlas messages per user per UTC day.
+  "vars": { "WORKOS_CLIENT_ID": "", "MASTRA_TELEMETRY_DISABLED": "1", "ATLAS_DAILY_LIMIT": "100" },
   "secrets": { "required": ["WORKOS_API_KEY", "ANTHROPIC_API_KEY"] },
   // Per-IP limit on sign-in, sign-up, magic and password routes. namespace_id is any account-unique integer string.
-  "ratelimits": [{ "name": "AUTH_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }]
+  "ratelimits": [
+    { "name": "AUTH_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    // Per-user limit on Atlas chat (period must be 10 or 60 seconds).
+    { "name": "ATLAS_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }
+  ],
+  // Per-user state; holds the Atlas daily count. Created by `wrangler deploy` from the migration below.
+  "durable_objects": { "bindings": [{ "name": "USER_STORE", "class_name": "UserStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserStore"] }]
 }

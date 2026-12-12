@@ -14,7 +14,7 @@ export function displayName(user: User | null): string {
   return name || user?.email || "You";
 }
 
-export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, onNew, onSearch, onCollapse, onClose }: {
+export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, onNew, onSearch, onAccount, onCollapse, onClose }: {
   agent: Agent;
   chats: Conversation[];
   currentId: string | null;
@@ -23,6 +23,7 @@ export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, o
   onPick: (id: string) => void;
   onNew: () => void;
   onSearch: () => void;
+  onAccount: () => void;
   onCollapse: () => void;
   onClose: () => void;
 }) {
@@ -76,7 +77,7 @@ export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, o
         ))}
       </div>
 
-      <button type="button" className="row ws-account" aria-label={`${userName}, ${WORKSPACE}`}>
+      <button type="button" className="row ws-account" aria-label={`${userName}, ${WORKSPACE}`} aria-haspopup="menu" onClick={onAccount}>
         <span aria-hidden="true" className="ws-avatar">{initials}</span>
         <span className="ws-account-text"><span className="trunc" title={userName}>{userName}</span><span>{WORKSPACE}</span></span>
         <ChevronDown />
