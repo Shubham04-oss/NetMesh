@@ -1,6 +1,6 @@
 # Oryxa desktop: window, real data and the remaining screens
 
-Status: proposed 2026-12-12, waiting for Shubham's OK. Linear project "Oryxa Desktop".
+Status: approved 2026-12-12 (see Decisions). Linear project "Oryxa Desktop".
 
 ## Why
 
@@ -72,12 +72,25 @@ Settings that belong to this Mac (agent name and avatar, default folder, onboard
 | `suggestions` | prompts for a folder reader, rewritten with `better-writing` |
 | types | stay, moved out of mock.ts |
 
-## Open questions
+## Decisions (Shubham, 2026-12-12: "use anything that makes sense")
 
-1. Is it OK that Oryxa chats also appear in `claude --resume` for that folder?
-2. Should the local agent's default name stay "Atlas", the design's default?
-3. Should the usage meter use the experimental SDK usage call, and hide itself if the call fails?
-4. Is it OK to leave out the design parts that have no backend?
+1. Oryxa chats may also appear in `claude --resume` for their folder.
+2. The local agent's default name stays "Atlas", the design's default, and the user can rename it.
+3. The usage meter uses the experimental SDK usage call and hides itself if the call fails.
+4. The design parts with no backend are left out, each with its own Linear issue.
+5. **Agent SDK, group A, built now:**
+   - a model picker per chat (`supportedModels`, `setModel`), with a default in Settings;
+   - effort and thinking, where the model supports them;
+   - token-by-token streaming (`includePartialMessages`);
+   - a context meter (`getContextUsage`);
+   - suggested follow-ups (`promptSuggestions`);
+   - branching a chat from a message (`forkSession` / `resumeSessionAt`);
+   - stopping mid-reply (`interrupt`).
+
+   These go into slices 2–5.
+6. **Agent SDK, group B, next project, starting with approvals (ORY-341):** file edits and commands, permission modes, rewinding the agent's file changes, MCP servers, skills and plugins, and the user's own settings.
+7. Both side panels collapse. Below 1100 CSS px, the activity panel is a drawer, so medium windows keep the sidebar docked (shipped in slice 1).
+8. Motion gets smoother throughout (drawers, collapsing, streaming, settings, onboarding), and respects Reduce Motion.
 
 ## Left to the builder
 
