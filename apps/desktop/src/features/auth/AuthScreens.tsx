@@ -612,12 +612,30 @@ function CodeEntry({ ctx, active }: { ctx: Nav; active: boolean }) {
 }
 
 function VerifyEmail({ ctx, pending }: { ctx: Nav; pending: { email: string; token: string } }) {
+  const email = pending.email || ctx.email;
+  const cooldown = useCooldown(30);
+  const [resent, setResent] = useState<string | null>(null);
+  // WorkOS sent a code just before this page opened.
+  useEffect(() => {
+    cooldown.start();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const resend = async () => {
+    cooldown.start();
+    try {
+      await authApi.resendVerification({ email });
+      setResent("We sent a new code.");
+    } catch (e) {
+      setResent(message(e));
+    }
+  };
+
   return (
     <>
       <p className="ox-lead">
-        {pending.email || ctx.email ? (
+        {email ? (
           <>
-            Enter the 6-digit code we sent to <b>{pending.email || ctx.email}</b> to confirm it’s you.
+            Enter the 6-digit code we sent to <b>{email}</b> to confirm it’s you.
           </>
         ) : (
           "Check your email for a 6-digit code and enter it here to confirm it’s you."
@@ -627,6 +645,22 @@ function VerifyEmail({ ctx, pending }: { ctx: Nav; pending: { email: string; tok
         const r = await authApi.verifyEmail({ pendingAuthenticationToken: pending.token, code });
         await ctx.done(r);
       }}>
+        {email && (
+          <>
+            <div className="ox-row">
+              {cooldown.left > 0 ? (
+                <span className="ox-tabular">Resend code in {cooldown.label}</span>
+              ) : (
+                <button type="button" className="ox-linkish" onClick={resend}>
+                  Resend code
+                </button>
+              )}
+            </div>
+            <span className="ox-help" role="status">
+              {resent}
+            </span>
+          </>
+        )}
         <p className="ox-foot">
           <button type="button" className="ox-linkish" onClick={() => ctx.go("sign-in")}>
             Back to sign in

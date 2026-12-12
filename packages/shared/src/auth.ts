@@ -40,15 +40,17 @@ export const SignInBody = z.object({ email: Email, password: z.string().min(1) }
 export const MagicSendBody = z.object({ email: Email }); // POST /auth/magic/send -> Ok
 export const MagicVerifyBody = z.object({ email: Email, code: z.string().length(6) }); // POST /auth/magic/verify -> AuthResult
 export const VerifyEmailBody = z.object({ pendingAuthenticationToken: z.string(), code: z.string().length(6) }); // POST /auth/email/verify -> AuthResult
+export const ResendVerificationBody = z.object({ email: Email }); // POST /auth/email/resend -> Ok (always, no account enumeration)
 export const ForgotPasswordBody = z.object({ email: Email }); // POST /auth/password/forgot -> Ok (always, no account enumeration)
 export const ResetPasswordBody = z.object({ token: z.string(), newPassword: Password }); // POST /auth/password/reset -> Ok
-export const OAuthUrlBody = z.object({ provider: OAuthProvider, codeChallenge: z.string().min(43), state: z.string().min(16) }); // POST /auth/oauth/url -> { url }
+export const OAuthUrlBody = z.object({ provider: OAuthProvider, codeChallenge: z.string().min(43), state: z.string().min(16) }); // POST /auth/oauth/url -> OAuthUrlResult
 export const OAuthExchangeBody = z.object({ code: z.string(), codeVerifier: z.string().min(43) }); // POST /auth/oauth/exchange -> AuthResult
 export const RefreshBody = z.object({ refreshToken: z.string() }); // POST /auth/refresh -> Session
 export const SignOutBody = z.object({ refreshToken: z.string().optional() }); // POST /auth/sign-out (Bearer) -> Ok
 // GET /auth/me (Bearer accessToken) -> User
 
 export const Ok = z.object({ ok: z.literal(true) });
+export const OAuthUrlResult = z.object({ url: z.url() });
 export const ApiError = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 // OAuth redirect URI registered in WorkOS: the desktop deep link.
@@ -56,3 +58,4 @@ export const OAUTH_REDIRECT_URI = "oryxa://auth/callback";
 
 export type Ok = z.infer<typeof Ok>;
 export type ApiError = z.infer<typeof ApiError>;
+export type OAuthUrlResult = z.infer<typeof OAuthUrlResult>;
