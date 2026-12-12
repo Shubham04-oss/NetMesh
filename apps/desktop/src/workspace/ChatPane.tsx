@@ -93,7 +93,7 @@ export function ChatPane({ conv, agentName, firstName, onWorkInFolder, busy, too
           <div className="ws-thread rise" style={{ animationDelay: ".06s" }} key={conv.id}>
             {conv.messages.map((m) => m.role === "user"
               ? <p key={m.id} className={`msg-user${m.id.startsWith("u") ? " rise-sm" : ""}`}>{m.text}</p>
-              : <AssistantTurn key={m.id} m={m} act={actionsFor(m)} />)}
+              : <AssistantTurn key={m.id} m={m} act={actionsFor(m)} agentName={agentName} />)}
           </div>
         )}
       </div>

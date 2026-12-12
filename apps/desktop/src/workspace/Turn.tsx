@@ -23,7 +23,7 @@ export function replyWords(reply: ReplyBlock[]) {
 
 const SR: Record<StepStatus, string> = { run: ", in progress", done: ", done", fail: ", failed", wait: ", not started" };
 
-export function AssistantTurn({ m, act }: { m: AssistantMessage; act: TurnActions }) {
+export function AssistantTurn({ m, act, agentName }: { m: AssistantMessage; act: TurnActions; agentName: string }) {
   const ph = m.phase;
   if (ph === "thinking") {
     return (
@@ -78,7 +78,7 @@ export function AssistantTurn({ m, act }: { m: AssistantMessage; act: TurnAction
         )}
         <div id={`steps-${m.id}`} className="c-steps" data-open={open}>
           <div>
-            <div role="log" aria-label="What Atlas did" className="c-log">
+            <div role="log" aria-label={`What ${agentName} did`} className="c-log">
               {m.steps.map((st, i) => {
                 const s = status[i] ?? "wait";
                 if (s === "wait") return null;
@@ -121,7 +121,7 @@ export function AssistantTurn({ m, act }: { m: AssistantMessage; act: TurnAction
           ))}
           {ph === "stopped" && (
             <div className="c-stopped fadein">
-              <span>You stopped Atlas here.</span>
+              <span>You stopped {agentName} here.</span>
               <button type="button" className="btn-ghost c-pill-sm" onClick={act.resume}>Continue</button>
             </div>
           )}
@@ -133,7 +133,7 @@ export function AssistantTurn({ m, act }: { m: AssistantMessage; act: TurnAction
           <p><b>{m.error.title}</b> {m.error.body}</p>
           <div className="ap-actions">
             <button type="button" className="btn-ghost" onClick={act.retry}>Try again</button>
-            <button type="button" className="btn-quiet" onClick={act.reconnect}>Reconnect {m.error.app}</button>
+            {act.reconnect && <button type="button" className="btn-quiet" onClick={act.reconnect}>Reconnect {m.error.app}</button>}
           </div>
         </div>
       )}
