@@ -88,8 +88,6 @@ export type Tool = { id: string; name: string; note: string; icon: "term" | "mem
 export type AppConn = { id: "gmail" | "drive" | "slack"; name: string; connected: boolean };
 export type FileEntry = { path: string; meta: string };
 
-export const user = { name: "Shubham", workspace: "Personal workspace" };
-
 export const agents: Agent[] = [
   { id: "atlas", name: "Atlas", kind: "cloud", status: "Working on Acme renewal" },
   { id: "workspace-reader", name: "Workspace reader", kind: "local", status: "Idle" },
