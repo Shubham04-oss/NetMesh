@@ -234,4 +234,5 @@ export const searchFiles: FileEntry[] = [
   { path: "AGENT.md", meta: "Who Atlas is and how it works" },
 ];
 
-export const suggestions = ["Catch me up on my inbox", "Plan my week", "Help me write a reply"];
+// Starters for an agent that reads one folder.
+export const suggestions = ["What’s in this folder?", "Summarize the README", "Find anything marked TODO"];
