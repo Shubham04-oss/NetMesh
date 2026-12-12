@@ -60,6 +60,21 @@ export function askLocalAgent(prompt: string, cwd: string, sessionId: string | u
   };
 }
 
+/** Is Claude Code installed and signed in, and what would an ask be billed to? Costs no usage. Rejects with the sidecar's error. */
+export function localAgentStatus(): Promise<Extract<AgentEvent, { type: "status" }>> {
+  const id = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    listeners.set(id, (e) => {
+      listeners.delete(id);
+      if (e.type === "status") resolve(e);
+      else reject(new Error(e.type === "error" ? e.message : `Unexpected ${e.type} event`));
+    });
+    loadApiKey()
+      .then((apiKey) => send({ type: "status", id, apiKey: apiKey ?? undefined }))
+      .catch((err) => listeners.get(id)?.({ id, type: "error", message: String(err) }));
+  });
+}
+
 /** Folder picker for the folder a local agent works in. */
 export async function pickFolder(): Promise<string | null> {
   const dir = await open({ directory: true, title: "Choose a folder for the agent" });

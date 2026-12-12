@@ -1,5 +1,5 @@
 import { relative } from "node:path";
-import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { AccountInfo, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent } from "@netmesh/shared";
 
 type Input = Record<string, unknown>;
@@ -41,4 +41,15 @@ export function toEvents(id: string, msg: SDKMessage, cwd: string, usingKey = fa
     return [{ id, type: "error", message: detail || "The agent stopped with an error." }];
   }
   return [];
+}
+
+/** The "status" answer for Claude Code at `path`, from its initialize response. Never logged: it holds the user's email. */
+export function toStatus(id: string, path: string, init: { account: AccountInfo; claude_code_version?: string }): AgentEvent {
+  const { email, organization, subscriptionType, tokenSource, apiKeySource } = init.account;
+  // With an API key Claude Code reports no email, only tokenSource ("none" when there's no sign-in).
+  const signedIn = !!email || (!!tokenSource && tokenSource !== "none");
+  const usingKey = !!apiKeySource && apiKeySource !== "none";
+  const billing = usingKey ? "apiKey" : signedIn ? "plan" : undefined;
+  // Undefined fields vanish when the event is written as JSON.
+  return { id, type: "status", installed: true, path, version: init.claude_code_version, signedIn, email, organization, plan: subscriptionType, billing };
 }
