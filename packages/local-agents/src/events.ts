@@ -1,0 +1,39 @@
+import { relative } from "node:path";
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { AgentEvent } from "@netmesh/shared";
+
+type Input = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** Human labels for the read-only tools the workspace agent may use. */
+export function toolLabels(name: string, input: Input, cwd: string): { label: string; doneLabel: string } {
+  const path = (p: unknown) => relative(cwd, str(p)) || ".";
+  switch (name) {
+    case "Read": return { label: `Reading ${path(input.file_path)}`, doneLabel: `Read ${path(input.file_path)}` };
+    case "Glob": return { label: `Finding files matching ${str(input.pattern)}`, doneLabel: `Found files matching ${str(input.pattern)}` };
+    case "Grep": return { label: `Searching for “${str(input.pattern)}”`, doneLabel: `Searched for “${str(input.pattern)}”` };
+    default: return { label: `Using ${name}`, doneLabel: `Used ${name}` };
+  }
+}
+
+/** Turns one SDK message into the app's events. Messages the app doesn't show map to []. */
+export function toEvents(id: string, msg: SDKMessage, cwd: string): AgentEvent[] {
+  if (msg.type === "system" && msg.subtype === "init") return [{ id, type: "session", sessionId: msg.session_id }];
+  if (msg.type === "assistant") {
+    return msg.message.content.flatMap((b): AgentEvent[] => {
+      if (b.type === "text" && b.text.trim()) return [{ id, type: "text", text: b.text }];
+      if (b.type === "tool_use") return [{ id, type: "tool", toolId: b.id, ...toolLabels(b.name, b.input as Input, cwd) }];
+      return [];
+    });
+  }
+  if (msg.type === "user" && Array.isArray(msg.message.content)) {
+    return msg.message.content.flatMap((b): AgentEvent[] =>
+      b.type === "tool_result" ? [{ id, type: "tool_done", toolId: b.tool_use_id, ok: !b.is_error }] : []);
+  }
+  if (msg.type === "result") {
+    if (msg.subtype === "success" && !msg.is_error) return [{ id, type: "done", turns: msg.num_turns, ms: msg.duration_ms }];
+    const detail = msg.subtype === "success" ? msg.result : ("errors" in msg ? msg.errors?.join("; ") : "") || msg.subtype;
+    return [{ id, type: "error", message: detail || "The agent stopped with an error." }];
+  }
+  return [];
+}

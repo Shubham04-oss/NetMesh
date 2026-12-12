@@ -1,0 +1,37 @@
+// Turns local agent events into updates of one live assistant message.
+import type { AgentEvent } from "@netmesh/shared";
+import type { AssistantMessage, ReplyBlock } from "./mock";
+
+/** Splits agent text into paragraphs; "- " and "* " lines become bullets. */
+export function toBlocks(text: string): ReplyBlock[] {
+  return text.split("\n").map((l) => l.trim()).filter(Boolean)
+    .map((l) => (/^[-*] /.test(l) ? { text: l.slice(2), bullet: true } : { text: l }));
+}
+
+export function applyAgentEvent(m: AssistantMessage, e: AgentEvent): Partial<AssistantMessage> {
+  const steps = m.steps ?? [];
+  const status = m.stepStatus ?? [];
+  switch (e.type) {
+    case "tool":
+      return {
+        phase: "tools",
+        steps: [...steps, { id: e.toolId, icon: "terminal", runLabel: e.label, doneLabel: e.doneLabel }],
+        stepStatus: [...status, "run"],
+      };
+    case "tool_done": {
+      const i = steps.findIndex((s) => s.id === e.toolId);
+      return i < 0 ? {} : { stepStatus: status.map((s, j) => (j === i ? (e.ok ? "done" : "fail") : s)) };
+    }
+    case "text":
+      return { phase: "streaming", reply: [...(m.reply ?? []), ...toBlocks(e.text)], words: undefined };
+    case "done": {
+      const n = steps.length;
+      const secs = Math.max(1, Math.round(e.ms / 1000));
+      return { phase: "done", open: false, chip: n ? `Worked for ${secs}s · ${n} step${n === 1 ? "" : "s"}` : `Worked for ${secs}s` };
+    }
+    case "error":
+      return { phase: "error", error: { title: "The agent couldn’t finish.", body: e.message, app: "Claude" } };
+    default:
+      return {};
+  }
+}

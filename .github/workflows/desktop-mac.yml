@@ -1,0 +1,32 @@
+# Builds an unsigned Oryxa .dmg for Apple Silicon Macs. Run it from the Actions tab, or push a desktop-v* tag.
+# Set the repository variable ORYXA_API_URL (e.g. https://api.oryxa.in) so the app talks to your deployed API.
+name: Desktop (macOS)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["desktop-v*"]
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - run: bun install --frozen-lockfile
+      # beforeBuildCommand compiles the agent sidecar, then the frontend.
+      - run: bun run --cwd apps/desktop tauri build --bundles dmg
+        env:
+          VITE_API_URL: ${{ vars.ORYXA_API_URL }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oryxa-macos-arm64-dmg
+          path: apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error

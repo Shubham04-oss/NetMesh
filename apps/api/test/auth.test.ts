@@ -1,0 +1,113 @@
+import { env } from "cloudflare:workers";
+import { AuthenticationException, GenericServerException } from "@workos-inc/node";
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey } from "jose";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import app from "../src/index";
+
+const h = vi.hoisted(() => ({ um: {} as Record<string, ReturnType<typeof vi.fn>>, jwks: null as unknown }));
+vi.mock("../src/workos", () => ({ userManagement: () => h.um, jwks: () => h.jwks }));
+
+const workosUser = { object: "user", id: "user_1", email: "a@b.co", emailVerified: true, firstName: "A", lastName: null, profilePictureUrl: null };
+const user = { id: "user_1", email: "a@b.co", emailVerified: true, firstName: "A", lastName: null, profilePictureUrl: null };
+
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  app.request(path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }, env);
+
+let key: CryptoKey;
+const token = (claims: Record<string, unknown>, k = key) =>
+  new SignJWT(claims).setProtectedHeader({ alg: "RS256", kid: "k1" }).setSubject("user_1").setIssuedAt().setExpirationTime("5m").sign(k);
+
+beforeAll(async () => {
+  const pair = await generateKeyPair("RS256");
+  key = pair.privateKey;
+  h.jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: "k1", alg: "RS256" }] });
+});
+beforeEach(() => {
+  h.um = {
+    authenticateWithPassword: vi.fn(),
+    createPasswordReset: vi.fn(),
+    getUser: vi.fn(),
+  };
+});
+
+describe("auth", () => {
+  it("signs in", async () => {
+    h.um.authenticateWithPassword.mockResolvedValue({ user: workosUser, accessToken: "at", refreshToken: "rt" });
+    const res = await post("/auth/sign-in", { email: "a@b.co", password: "pw" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: "authenticated", user, session: { accessToken: "at", refreshToken: "rt" } });
+  });
+
+  it("returns 401 invalid_credentials on a wrong password", async () => {
+    h.um.authenticateWithPassword.mockRejectedValue(new GenericServerException(400, "Invalid credentials.", { code: "invalid_credentials" }, "req_1"));
+    const res = await post("/auth/sign-in", { email: "a@b.co", password: "pw" });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: { code: "invalid_credentials", message: expect.any(String) } });
+  });
+
+  it("maps email_verification_required", async () => {
+    h.um.authenticateWithPassword.mockRejectedValue(
+      new AuthenticationException(400, { code: "email_verification_required", message: "verify", pending_authentication_token: "pat_1", email: "a@b.co" }, "req_1"),
+    );
+    const res = await post("/auth/sign-in", { email: "a@b.co", password: "pw" });
+    expect(await res.json()).toEqual({ status: "email_verification_required", email: "a@b.co", pendingAuthenticationToken: "pat_1" });
+  });
+
+  it("maps other auth steps to unsupported_auth_step", async () => {
+    h.um.authenticateWithPassword.mockRejectedValue(new AuthenticationException(400, { code: "mfa_challenge", pending_authentication_token: "pat_1" }, "req_1"));
+    const res = await post("/auth/sign-in", { email: "a@b.co", password: "pw" });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.code).toBe("unsupported_auth_step");
+  });
+
+  it("does not leak WorkOS server errors", async () => {
+    h.um.authenticateWithPassword.mockRejectedValue(new GenericServerException(500, "internal db detail", {}, "req_1"));
+    const res = await post("/auth/sign-in", { email: "a@b.co", password: "pw" });
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toContain("db detail");
+  });
+
+  it("forgot password is always ok", async () => {
+    h.um.createPasswordReset.mockRejectedValue(new GenericServerException(404, "User not found", {}, "req_1"));
+    const res = await post("/auth/password/forgot", { email: "nobody@b.co" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+  });
+
+  it("rejects an invalid body with 400 invalid_request", async () => {
+    for (const res of [
+      await post("/auth/sign-in", { email: "not-an-email", password: "pw" }),
+      await app.request("/auth/sign-in", { method: "POST", headers: { "content-type": "application/json" }, body: "{" }, env),
+    ]) {
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.code).toBe("invalid_request");
+    }
+    expect(h.um.authenticateWithPassword).not.toHaveBeenCalled();
+  });
+
+  it("/auth/me returns the user for a valid token", async () => {
+    h.um.getUser.mockResolvedValue(workosUser);
+    const res = await app.request("/auth/me", { headers: { authorization: `Bearer ${await token({ sid: "session_1" })}` } }, env);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(user);
+    expect(h.um.getUser).toHaveBeenCalledWith("user_1");
+  });
+
+  it("/auth/me rejects missing, foreign-key, expired and non-session tokens", async () => {
+    const other = (await generateKeyPair("RS256")).privateKey;
+    const expired = await new SignJWT({ sid: "s" }).setProtectedHeader({ alg: "RS256", kid: "k1" }).setSubject("user_1").setExpirationTime(0).sign(key);
+    for (const auth of ["", "Bearer garbage", `Bearer ${await token({ sid: "s" }, other)}`, `Bearer ${expired}`, `Bearer ${await token({})}`]) {
+      const res = await app.request("/auth/me", { headers: auth ? { authorization: auth } : {} }, env);
+      expect(res.status).toBe(401);
+      expect((await res.json()).error.code).toBe("unauthorized");
+    }
+    expect(h.um.getUser).not.toHaveBeenCalled();
+  });
+
+  it("allows only desktop origins in CORS", async () => {
+    const ok = await app.request("/health", { headers: { origin: "tauri://localhost" } }, env);
+    expect(ok.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
+    const bad = await app.request("/health", { headers: { origin: "https://evil.example" } }, env);
+    expect(bad.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});

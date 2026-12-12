@@ -1,0 +1,118 @@
+// Middle pane: header, thread, composer (Main.dc.html <main> + Chat.dc.html states).
+import { useEffect, useRef, useState } from "react";
+import type { AssistantMessage, Conversation } from "./mock";
+import { suggestions, user } from "./mock";
+import { AssistantTurn, type TurnActions } from "./Turn";
+import banner from "../assets/oryxa/ring-banner-right-2400.webp";
+import { ArrowUp, MenuIcon, MoreIcon, PaperclipIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
+
+export function ChatPane({ conv, agentName, onWorkInFolder, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, onOpenDrawer, drawer }: {
+  conv: Conversation | null;
+  agentName: string;
+  /** Desktop only: choose a folder for the local agent. */
+  onWorkInFolder?: () => void;
+  busy: boolean;
+  toolsOn: number;
+  needsCount: number;
+  actionsFor: (m: AssistantMessage) => TurnActions;
+  onSend: (text: string) => void;
+  onStop: () => void;
+  onOptions: () => void;
+  onTools: () => void;
+  onExpand: () => void;
+  onOpenDrawer: (d: "chats" | "activity") => void;
+  drawer: string;
+}) {
+  const [draft, setDraft] = useState("");
+  const scroller = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const title = conv?.title ?? "New chat";
+  const asked = !!conv?.messages.some((m) => m.role === "assistant" && m.live);
+  const last = conv?.messages[conv.messages.length - 1];
+
+  // Follow the reply as it streams, unless the user scrolled up.
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
+  }, [last]);
+  // Focus the composer when switching chats, but not on first paint.
+  const mounted = useRef(false);
+  useEffect(() => {
+    setDraft("");
+    if (mounted.current) input.current?.focus();
+    mounted.current = true;
+  }, [conv?.id]);
+
+  const send = (text = draft) => {
+    const q = text.trim();
+    if (!q || busy) return;
+    onSend(q);
+    setDraft("");
+  };
+  const n = toolsOn;
+  return (
+    <main aria-label={`Chat with ${agentName}`} className="ws-main">
+      <span className="stars s1" aria-hidden="true" /><span className="stars s2" aria-hidden="true" /><span className="stars s3" aria-hidden="true" />
+      <div className="ws-drag" data-tauri-drag-region />
+
+      <div className="ws-bar">
+        <button type="button" className="btn-quiet ws-ic" aria-label="Your chats" aria-controls="ws-chats" aria-expanded={drawer === "chats"} onClick={() => onOpenDrawer("chats")}><MenuIcon /></button>
+        <div className="ws-who"><span aria-hidden="true" className="sphere" /><span className="trunc">{title}</span></div>
+        <button type="button" className="btn-quiet ws-ic" aria-label={needsCount ? `Activity, ${needsCount} needs you` : "Activity"}
+          style={{ color: needsCount ? "var(--ox-needs)" : undefined }} aria-controls="ws-activity" aria-expanded={drawer === "activity"}
+          onClick={() => onOpenDrawer("activity")}><PulseIcon /></button>
+      </div>
+
+      <header className="ws-header fade" data-tauri-drag-region>
+        <button type="button" className="btn-quiet ws-icon-btn ws-expand" aria-label="Expand sidebar" onClick={onExpand}><SidebarIcon /></button>
+        <div className="ws-header-text" data-tauri-drag-region>
+          <h1 className="trunc" title={title}>{title}</h1>
+          <span className="ws-header-sub">With {agentName} · only you can see this</span>
+        </div>
+        {conv && (
+          <button type="button" className="btn-quiet ws-icon-btn ws-more" aria-label="Chat options" aria-haspopup="menu" onClick={onOptions}><MoreIcon /></button>
+        )}
+      </header>
+
+      <div className="ws-scroll" ref={scroller}>
+        {!conv ? (
+          <div className="ws-hello rise" style={{ animationDelay: ".06s" }}>
+            <figure className="banner" role="img" aria-label="A ringed galaxy in a dark sky" style={{ backgroundImage: `url(${banner})` }}>
+              <div>
+                <h2>Good to meet you, {user.name.split(/\s+/)[0]}</h2>
+                <p>I’m {agentName}. I work only for you and ask before anything leaves your workspace.</p>
+              </div>
+            </figure>
+            <div className="ws-suggest">
+              {suggestions.map((s) => <button key={s} type="button" className="btn-ghost pill-md" onClick={() => send(s)}>{s}</button>)}
+            </div>
+          </div>
+        ) : (
+          <div className="ws-thread rise" style={{ animationDelay: ".06s" }} key={conv.id}>
+            {conv.messages.map((m) => m.role === "user"
+              ? <p key={m.id} className={`msg-user${m.id.startsWith("u") ? " rise-sm" : ""}`}>{m.text}</p>
+              : <AssistantTurn key={m.id} m={m} act={actionsFor(m)} />)}
+          </div>
+        )}
+      </div>
+
+      <div className="ws-composer rise-sm" style={{ animationDelay: ".14s" }}>
+        <form className="field" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <label htmlFor="ask" className="sr-only">Message {agentName}</label>
+          <textarea id="ask" ref={input} rows={2} placeholder={asked ? `Reply to ${agentName}` : `Ask ${agentName} anything`} value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+          <div className="ws-composer-row">
+            {onWorkInFolder && <button type="button" className="btn-quiet ws-icon-btn" aria-label="Work in a folder" title="Work in a folder (local agent)" onClick={onWorkInFolder}><PaperclipIcon /></button>}
+            <button type="button" className="btn-ghost ws-tools-btn" onClick={onTools}><SlidersIcon />{n === 1 ? "1 tool on" : `${n} tools on`}</button>
+            <button type={busy ? "button" : "submit"} className={`${busy ? "btn-primary" : "btn-ghost"} ws-icon-btn ws-send`} style={{ width: 36, height: 36 }}
+              aria-label={busy ? `Stop ${agentName}` : "Send"} onClick={busy ? onStop : undefined}>
+              <span className="c-sw" data-on={busy}><ArrowUp /><StopIcon /></span>
+            </button>
+          </div>
+        </form>
+        <p className="ws-composer-note">{agentName} asks before anything leaves your workspace.</p>
+      </div>
+    </main>
+  );
+}
