@@ -41,6 +41,30 @@ export function ChatMenu({ title, onPick, onClose }: { title: string; onPick: (k
   );
 }
 
+/** The account row's menu: ChatMenu's look, opening upward from the bottom of the sidebar. */
+export function AccountMenu({ onSignOut, onClose }: { onSignOut: () => void; onClose: () => void }) {
+  const [closing, setClosing] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => { ref.current?.focus(); }, []);
+  const close = (then = onClose) => { setClosing(true); setTimeout(then, 150); };
+  return (
+    // Above the narrow layout's chats drawer (z-index 40), which this menu opens from.
+    <div className="ov" style={{ zIndex: 41 }} onKeyDown={(e) => {
+      if (e.key !== "Escape" && e.key !== "Tab") return;
+      e.preventDefault();
+      e.stopPropagation(); // Escape would also close the drawer and lose the focus target
+      close();
+    }}>
+      <div style={{ position: "absolute", inset: 0 }} onClick={() => close()} />
+      <div className="cm-menu ov-glass" role="menu" aria-label="Account" data-closing={closing}
+        style={{ top: "auto", right: "auto", bottom: 72, left: 16, transformOrigin: "bottom left" }}>
+        <i className="cm-hl" aria-hidden="true" />
+        <button ref={ref} type="button" role="menuitem" className="cm-item" onClick={() => close(onSignOut)}>Sign out</button>
+      </div>
+    </div>
+  );
+}
+
 export function RenameBar({ title, onSave, onCancel }: { title: string; onSave: (t: string) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState(title);
   const ref = useRef<HTMLInputElement>(null);
@@ -62,7 +86,7 @@ export function RenameBar({ title, onSave, onCancel }: { title: string; onSave: 
 }
 
 /** Hold for 900ms to delete; a plain press (keyboard, screen reader) arms it and a second press within 3s deletes. */
-export function DeleteDialog({ title, onDelete, onCancel }: { title: string; onDelete: () => void; onCancel: () => void }) {
+export function DeleteDialog({ title, remembers, onDelete, onCancel }: { title: string; remembers: boolean; onDelete: () => void; onCancel: () => void }) {
   const [holding, setHolding] = useState(false);
   const [armed, setArmed] = useState(false);
   const t = useRef({ hold: 0, arm: 0, pressAt: 0, kbAt: 0, held: false });
@@ -100,7 +124,7 @@ export function DeleteDialog({ title, onDelete, onCancel }: { title: string; onD
       <div className="ov-scrim" onClick={onCancel} />
       <div className="cm-dlg ov-glass" role="alertdialog" aria-modal="true" aria-labelledby="cm-dt" aria-describedby="cm-dd">
         <h2 id="cm-dt">Delete “{title}”?</h2>
-        <p id="cm-dd">The chat and its history go for good. Anything Atlas remembered from it stays in Memory.</p>
+        <p id="cm-dd">The chat and its history go for good.{remembers && " Anything Atlas remembered from it stays in Memory."}</p>
         <div className="cm-dlg-row">
           <span className="cm-hint" aria-live="polite">{holding ? "Keep holding" : armed ? "Press again to confirm" : "Hold, or press twice"}</span>
           <button ref={cancelRef} type="button" className="ov-btn ov-quiet" onClick={onCancel} style={{ marginLeft: "auto" }}>Cancel</button>

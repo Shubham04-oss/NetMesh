@@ -6,7 +6,7 @@ import { agents, conversations, scriptedTurn, tools as initialTools } from "./mo
 import { Sidebar, displayName } from "./Sidebar";
 import { ChatPane } from "./ChatPane";
 import { ActivityPanel, type PanelTab } from "./ActivityPanel";
-import { ChatMenu, DeleteDialog, RenameBar, Toast } from "./ChatOptions";
+import { AccountMenu, ChatMenu, DeleteDialog, RenameBar, Toast } from "./ChatOptions";
 import { SearchDialog } from "./SearchDialog";
 import { ApiKeyDialog } from "./ApiKeyDialog";
 import { BUSY, replyWords, type TurnActions } from "./Turn";
@@ -20,7 +20,7 @@ const LOCAL = "workspace-reader";
 /** Matches Workspace.css: at this width and up the activity panel docks beside the chat; below it, it is a drawer. */
 const DOCKED_ASIDE = "(min-width: 1101px)";
 
-type Overlay = "none" | "menu" | "rename" | "delete" | "search" | "key";
+type Overlay = "none" | "menu" | "rename" | "delete" | "search" | "key" | "account";
 type ToastState = { text: string; undo?: () => void } | null;
 type Patch = Partial<AssistantMessage> | ((m: AssistantMessage) => Partial<AssistantMessage>);
 
@@ -50,7 +50,7 @@ export function Workspace() {
   const toastTimer = useRef(0);
   const cancels = useRef<Record<string, () => void>>({});
   const [newChatFolder, setNewChatFolder] = useState<string | null>(null);
-  const { getAccessToken, user } = useAuth();
+  const { getAccessToken, user, signOut } = useAuth();
 
   const conv = chats.find((c) => c.id === currentId) ?? null;
   const agent = agents.find((a) => a.id === (conv?.agentId ?? (newChatFolder ? LOCAL : "atlas"))) ?? agents[0];
@@ -237,7 +237,7 @@ export function Workspace() {
       <div className="ws-panes" style={{ display: "contents" }} aria-hidden={modal || undefined} inert={modal || undefined}>
         <Sidebar
           agent={agent} chats={chats} currentId={currentId} needsYou={needsYou} userName={displayName(user)}
-          onPick={pick} onNew={newChat} onSearch={() => setOverlay("search")}
+          onPick={pick} onNew={newChat} onSearch={() => setOverlay("search")} onAccount={() => setOverlay("account")}
           onCollapse={() => { setNavOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-expand")?.focus()); }}
           onClose={() => setDrawer("none")}
         />
@@ -272,11 +272,17 @@ export function Workspace() {
           showToast(`Renamed to “${t}”`);
         }} />
       )}
-      {overlay === "delete" && conv && <DeleteDialog title={conv.title} onCancel={closeOverlay} onDelete={() => removeCurrent("deleted")} />}
+      {overlay === "delete" && conv && <DeleteDialog title={conv.title} remembers={agent.kind === "cloud"} onCancel={closeOverlay} onDelete={() => removeCurrent("deleted")} />}
       {overlay === "search" && (
         <SearchDialog chats={chats} onClose={() => setOverlay("none")} onOpenChat={pick}
           onOpenFile={(p) => { setOverlay("none"); setTab("files"); showToast(`Opening ${p}`); }}
           onAsk={(q) => { setOverlay("none"); send(q, true); }} />
+      )}
+      {overlay === "account" && (
+        // Signing out unmounts the workspace (AuthGate shows sign-in); its cleanup stops timers and agent turns.
+        <AccountMenu
+          onClose={() => { setOverlay("none"); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-account")?.focus()); }}
+          onSignOut={() => { setOverlay("none"); signOut().catch(() => showToast("Couldn’t sign out. Try again.")); }} />
       )}
       {overlay === "key" && <ApiKeyDialog onClose={() => setOverlay("none")} onDone={(t) => showToast(t)} />}
       {toast && <Toast text={toast.text} onUndo={toast.undo} />}
