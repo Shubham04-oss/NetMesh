@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { toStatus } from "./events";
@@ -23,7 +23,8 @@ test("maps signed out", () => {
   expect(JSON.parse(JSON.stringify(e))).toEqual({ id: "1", type: "status", installed: true, path: at, version: "2.1.3", signedIn: false });
 });
 
-test("sidecar answers status when Claude Code isn't installed", async () => {
+// findClaude also looks in these two folders whatever PATH says, so the test cannot run on a machine with Claude Code there.
+test.skipIf(["/opt/homebrew/bin/claude", "/usr/local/bin/claude"].some((p) => existsSync(p)))("sidecar answers status when Claude Code isn't installed", async () => {
   const home = mkdtempSync(join(tmpdir(), "oryxa-home-"));
   const proc = Bun.spawn([process.execPath, join(import.meta.dir, "sidecar.ts")], {
     env: { HOME: home, PATH: home }, stdin: "pipe", stdout: "pipe",
