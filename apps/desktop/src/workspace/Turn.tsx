@@ -12,6 +12,8 @@ export type TurnActions = {
   retry: () => void;
   approve: () => void;
   undo: () => void;
+  /** Local agent only: change how it signs in to Claude. */
+  reconnect?: () => void;
 };
 
 /** The reply split into words, in the order they stream. */
@@ -131,7 +133,7 @@ export function AssistantTurn({ m, act }: { m: AssistantMessage; act: TurnAction
           <p><b>{m.error.title}</b> {m.error.body}</p>
           <div className="ap-actions">
             <button type="button" className="btn-ghost" onClick={act.retry}>Try again</button>
-            <button type="button" className="btn-quiet">Reconnect {m.error.app}</button>
+            <button type="button" className="btn-quiet" onClick={act.reconnect}>Reconnect {m.error.app}</button>
           </div>
         </div>
       )}

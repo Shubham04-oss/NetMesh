@@ -7,7 +7,7 @@ import { findClaude } from "./claude-path";
 const running = new Map<string, AbortController>();
 const emit = (e: AgentEvent) => process.stdout.write(JSON.stringify(e) + "\n");
 
-async function ask({ id, prompt, cwd, sessionId }: Extract<AgentRequest, { type: "ask" }>) {
+async function ask({ id, prompt, cwd, sessionId, apiKey }: Extract<AgentRequest, { type: "ask" }>) {
   const claude = findClaude();
   if (!claude) return emit({ id, type: "error", message: "Claude Code isn't installed. Install it from claude.com/claude-code, sign in once, then try again." });
   const abortController = new AbortController();
@@ -17,8 +17,10 @@ async function ask({ id, prompt, cwd, sessionId }: Extract<AgentRequest, { type:
       abortController,
       resume: sessionId,
       pathToClaudeCodeExecutable: claude,
+      // Claude Code prefers ANTHROPIC_API_KEY over its own sign-in, so a saved key is what gets billed.
+      ...(apiKey ? { env: { ...process.env, ANTHROPIC_API_KEY: apiKey } } : {}),
     });
-    for await (const msg of turn) for (const e of toEvents(id, msg, cwd)) emit(e);
+    for await (const msg of turn) for (const e of toEvents(id, msg, cwd, !!apiKey)) emit(e);
   } catch (err) {
     if (!abortController.signal.aborted) emit({ id, type: "error", message: err instanceof Error ? err.message : String(err) });
   } finally {

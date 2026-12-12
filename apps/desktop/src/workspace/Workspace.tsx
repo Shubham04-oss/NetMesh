@@ -8,6 +8,7 @@ import { ChatPane } from "./ChatPane";
 import { ActivityPanel, type PanelTab } from "./ActivityPanel";
 import { ChatMenu, DeleteDialog, RenameBar, Toast } from "./ChatOptions";
 import { SearchDialog } from "./SearchDialog";
+import { ApiKeyDialog } from "./ApiKeyDialog";
 import { BUSY, replyWords, type TurnActions } from "./Turn";
 import { applyAgentEvent } from "./agentTurn";
 import { askLocalAgent, localAgentsAvailable, pickFolder } from "../lib/native/agent";
@@ -17,7 +18,7 @@ import type { AgentEvent } from "@netmesh/shared";
 
 const LOCAL = "workspace-reader";
 
-type Overlay = "none" | "menu" | "rename" | "delete" | "search";
+type Overlay = "none" | "menu" | "rename" | "delete" | "search" | "key";
 type ToastState = { text: string; undo?: () => void } | null;
 type Patch = Partial<AssistantMessage> | ((m: AssistantMessage) => Partial<AssistantMessage>);
 
@@ -163,6 +164,7 @@ export function Workspace() {
         });
       },
       undo: () => { clear(cid); patch(cid, m.id, { phase: "undone" }); },
+      reconnect: conv!.agentId === LOCAL ? () => setOverlay("key") : undefined,
     };
   };
 
@@ -260,6 +262,7 @@ export function Workspace() {
           onOpenFile={(p) => { setOverlay("none"); setTab("files"); showToast(`Opening ${p}`); }}
           onAsk={(q) => { setOverlay("none"); send(q, true); }} />
       )}
+      {overlay === "key" && <ApiKeyDialog onClose={() => setOverlay("none")} onDone={(t) => showToast(t)} />}
       {toast && <Toast text={toast.text} onUndo={toast.undo} />}
     </div>
   );
