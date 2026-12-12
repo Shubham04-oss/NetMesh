@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent, AgentRequest } from "@netmesh/shared";
 import { workspaceAgent, workspaceOptions } from "./index";
-import { toEvents, toStatus } from "./events";
+import { eventMapper, toStatus } from "./events";
 import { findClaude } from "./claude-path";
 
 const running = new Map<string, AbortController>();
 const emit = (e: AgentEvent) => process.stdout.write(JSON.stringify(e) + "\n");
 
-async function ask({ id, prompt, cwd, sessionId, apiKey }: Extract<AgentRequest, { type: "ask" }>) {
+async function ask({ id, prompt, cwd, sessionId, apiKey, model, effort }: Extract<AgentRequest, { type: "ask" }>) {
   const claude = findClaude();
   if (!claude) return emit({ id, type: "error", message: "Claude Code isn't installed. Install it from claude.com/claude-code, sign in once, then try again." });
   const abortController = new AbortController();
@@ -17,6 +17,8 @@ async function ask({ id, prompt, cwd, sessionId, apiKey }: Extract<AgentRequest,
   try {
     const turn = workspaceAgent(prompt, cwd, {
       resume: sessionId,
+      model,
+      effort,
       pathToClaudeCodeExecutable: claude,
       // Claude Code prefers ANTHROPIC_API_KEY over its own sign-in, so a saved key is what gets billed.
       ...(apiKey ? { env: { ...process.env, ANTHROPIC_API_KEY: apiKey } } : {}),
@@ -26,9 +28,10 @@ async function ask({ id, prompt, cwd, sessionId, apiKey }: Extract<AgentRequest,
     abortController.signal.addEventListener("abort", () => {
       void Promise.race([turn.interrupt(), Bun.sleep(2000)]).catch(() => {}).finally(() => turn.close());
     }, { once: true });
+    const toEvents = eventMapper(id, cwd, !!apiKey);
     for await (const msg of turn) {
       if (abortController.signal.aborted) continue; // the app already showed the stop
-      for (const e of toEvents(id, msg, cwd, !!apiKey)) emit(e);
+      for (const e of toEvents(msg)) emit(e);
     }
   } catch (err) {
     if (!abortController.signal.aborted) emit({ id, type: "error", message: err instanceof Error ? err.message : String(err) });

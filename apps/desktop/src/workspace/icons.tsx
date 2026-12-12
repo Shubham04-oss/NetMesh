@@ -67,8 +67,8 @@ export const ArrowUp = ({ size = 16, ...r }: P) => (
 export const StopIcon = ({ size = 12 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5" fill="currentColor" /></svg>
 );
-export const PaperclipIcon = ({ size = 17, ...r }: P) => (
-  <svg {...stroke(size, r)}><path d="m16 6-8.4 8.6a2 2 0 0 0 2.8 2.8l8.4-8.6a4 4 0 1 0-5.7-5.7l-8.4 8.6a6 6 0 1 0 8.5 8.5L21 12" /></svg>
+export const FolderIcon = ({ size = 14, ...r }: P) => (
+  <svg {...stroke(size, r)}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
 );
 export const SlidersIcon = ({ size = 14, ...r }: P) => (
   <svg {...stroke(size, r)}><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>

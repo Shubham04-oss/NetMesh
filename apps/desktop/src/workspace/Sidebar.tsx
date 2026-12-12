@@ -44,7 +44,7 @@ export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, o
       <section aria-label="Your agent" className="ws-agent">
         <span aria-hidden="true" className="ws-agent-orb" />
         <p className="ws-agent-name">{agent.name}</p>
-        <p className="ws-agent-status">{chats.length ? agent.status : "Ready when you are"}</p>
+        <p className="ws-agent-status">{agent.status}</p>
       </section>
 
       <div className="ws-actions">

@@ -17,13 +17,17 @@ export function applyAgentEvent(m: AssistantMessage, e: AgentEvent): Partial<Ass
         phase: "tools",
         steps: [...steps, { id: e.toolId, icon: "terminal", runLabel: e.label, doneLabel: e.doneLabel }],
         stepStatus: [...status, "run"],
+        raw: m.raw && m.raw + "\n", // text after a tool call starts a new paragraph
       };
     case "tool_done": {
       const i = steps.findIndex((s) => s.id === e.toolId);
       return i < 0 ? {} : { stepStatus: status.map((s, j) => (j === i ? (e.ok ? "done" : "fail") : s)) };
     }
-    case "text":
-      return { phase: "streaming", reply: [...(m.reply ?? []), ...toBlocks(e.text)], words: undefined };
+    case "text": // a whole block (Atlas, or a notice Claude Code didn't stream)
+    case "delta": { // the next piece of a streamed reply
+      const raw = e.type === "text" && m.raw ? `${m.raw}\n${e.text}` : (m.raw ?? "") + e.text;
+      return { phase: "streaming", raw, reply: toBlocks(raw), words: undefined };
+    }
     case "done": {
       const n = steps.length;
       const secs = Math.max(1, Math.round(e.ms / 1000));

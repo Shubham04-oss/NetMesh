@@ -1,5 +1,6 @@
 // Static mock data for the workspace, shaped like the real data will be.
 // ponytail: everything here is fixture data; replace with API/agent data once those exist.
+import type { Effort } from "@netmesh/shared";
 
 export type AgentKind = "cloud" | "local";
 export type Agent = { id: string; name: string; kind: AgentKind; status: string };
@@ -57,6 +58,8 @@ export type AssistantMessage = {
   /** Played live (word by word) instead of loaded from history. */
   live?: boolean;
   reply?: ReplyBlock[];
+  /** Reply text received so far; `reply` is parsed from it as it streams. */
+  raw?: string;
   afterReply?: string;
   approval?: Approval;
   error?: { title: string; body: string; app: string };
@@ -81,6 +84,9 @@ export type Conversation = {
   /** Folder a local agent works in, and its session to continue. */
   cwd?: string;
   sessionId?: string;
+  /** Model and effort this chat asks with; unset means the defaults in settings. */
+  model?: string;
+  effort?: Effort;
 };
 
 export type Activity = { icon: "mail" | "file" | "memory" | "term"; title: string; meta: string; time: string };
@@ -234,4 +240,5 @@ export const searchFiles: FileEntry[] = [
   { path: "AGENT.md", meta: "Who Atlas is and how it works" },
 ];
 
-export const suggestions = ["Catch me up on my inbox", "Plan my week", "Help me write a reply"];
+// Starters for an agent that reads one folder.
+export const suggestions = ["What’s in this folder?", "Summarize the README", "Find anything marked TODO"];

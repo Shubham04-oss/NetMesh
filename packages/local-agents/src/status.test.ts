@@ -33,3 +33,14 @@ test.skipIf(["/opt/homebrew/bin/claude", "/usr/local/bin/claude"].some((p) => ex
   proc.stdin.end();
   expect(JSON.parse(await new Response(proc.stdout).text())).toEqual({ id: "s1", type: "status", installed: false });
 });
+
+test("lists the models Claude Code offers, with effort levels where they apply", () => {
+  const e = toStatus("1", at, { account: { email: "a@b.c" }, models: [
+    { value: "default", displayName: "Default (recommended)", description: "Opus", supportsEffort: true, supportedEffortLevels: ["low", "high"] },
+    { value: "haiku", displayName: "Haiku", description: "Fast" },
+  ] });
+  expect(e).toMatchObject({ models: [
+    { value: "default", name: "Default (recommended)", description: "Opus", efforts: ["low", "high"] },
+    { value: "haiku", name: "Haiku", description: "Fast" },
+  ] });
+});

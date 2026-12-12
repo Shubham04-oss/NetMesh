@@ -2,8 +2,8 @@ import { realpathSync } from "node:fs";
 import { query, type CanUseTool, type HookCallback, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { AGENT_TOOLS, checkToolCall } from "./confine";
 
-/** The only options a caller may set. Everything else is fixed so the lock-down can't be overridden. */
-export type WorkspaceExtra = Pick<Options, "abortController" | "resume" | "pathToClaudeCodeExecutable" | "env">;
+/** The only options a caller may set. Everything else is fixed so the lock-down can't be overridden. Model and effort change nothing it may touch. */
+export type WorkspaceExtra = Pick<Options, "abortController" | "resume" | "pathToClaudeCodeExecutable" | "env" | "model" | "effort">;
 
 /** Options for the workspace agent: read-only, confined to `cwd`, none of the user's Claude Code setup. */
 export function workspaceOptions(cwd: string, extra: WorkspaceExtra = {}): Options {
@@ -30,6 +30,9 @@ export function workspaceOptions(cwd: string, extra: WorkspaceExtra = {}): Optio
   return {
     abortController: extra.abortController,
     resume: extra.resume,
+    ...(extra.model ? { model: extra.model } : {}),
+    ...(extra.effort ? { effort: extra.effort } : {}),
+    includePartialMessages: true, // the reply streams to the app as it is written
     pathToClaudeCodeExecutable: extra.pathToClaudeCodeExecutable,
     // Allowed because the sidecar's own environment already reaches Claude Code; a caller-set env grants nothing new.
     ...(extra.env ? { env: extra.env } : {}),

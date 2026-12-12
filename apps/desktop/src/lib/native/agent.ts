@@ -2,7 +2,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Command, type Child } from "@tauri-apps/plugin-shell";
-import type { AgentEvent, AgentRequest } from "@netmesh/shared";
+import type { AgentEvent, AgentRequest, Effort } from "@netmesh/shared";
 
 /** Local agents run only inside the desktop app. */
 export const localAgentsAvailable = isTauri;
@@ -43,7 +43,7 @@ export const saveApiKey = (value: string) => invoke<void>("save_secret", { ...AP
 export const clearApiKey = () => invoke<void>("clear_secret", API_KEY);
 
 /** Ask the local agent about `cwd`. Events stream to `onEvent` until "done" or "error". Returns a cancel function. */
-export function askLocalAgent(prompt: string, cwd: string, sessionId: string | undefined, onEvent: (e: AgentEvent) => void): () => void {
+export function askLocalAgent(prompt: string, cwd: string, opts: { sessionId?: string; model?: string; effort?: Effort }, onEvent: (e: AgentEvent) => void): () => void {
   const id = crypto.randomUUID();
   let cancelled = false;
   listeners.set(id, (e) => {
@@ -51,7 +51,7 @@ export function askLocalAgent(prompt: string, cwd: string, sessionId: string | u
     onEvent(e);
   });
   loadApiKey()
-    .then((apiKey) => cancelled ? undefined : send({ type: "ask", id, prompt, cwd, sessionId, apiKey: apiKey ?? undefined }))
+    .then((apiKey) => cancelled ? undefined : send({ type: "ask", id, prompt, cwd, ...opts, apiKey: apiKey ?? undefined }))
     .catch((err) => listeners.get(id)?.({ id, type: "error", message: String(err) }));
   return () => {
     cancelled = true;

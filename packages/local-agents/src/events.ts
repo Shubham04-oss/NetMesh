@@ -1,5 +1,5 @@
 import { relative } from "node:path";
-import type { AccountInfo, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { AccountInfo, ModelInfo, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent } from "@netmesh/shared";
 
 type Input = Record<string, unknown>;
@@ -44,12 +44,31 @@ export function toEvents(id: string, msg: SDKMessage, cwd: string, usingKey = fa
 }
 
 /** The "status" answer for Claude Code at `path`, from its initialize response. Never logged: it holds the user's email. */
-export function toStatus(id: string, path: string, init: { account: AccountInfo; claude_code_version?: string }): AgentEvent {
+export function toStatus(id: string, path: string, init: { account: AccountInfo; claude_code_version?: string; models?: ModelInfo[] }): AgentEvent {
   const { email, organization, subscriptionType, tokenSource, apiKeySource } = init.account;
   // With an API key Claude Code reports no email, only tokenSource ("none" when there's no sign-in).
   const signedIn = !!email || (!!tokenSource && tokenSource !== "none");
   const usingKey = !!apiKeySource && apiKeySource !== "none";
   const billing = usingKey ? "apiKey" : signedIn ? "plan" : undefined;
   // Undefined fields vanish when the event is written as JSON.
-  return { id, type: "status", installed: true, path, version: init.claude_code_version, signedIn, email, organization, plan: subscriptionType, billing };
+  const models = init.models?.map((m) => ({ value: m.value, name: m.displayName, description: m.description,
+    ...(m.supportsEffort && m.supportedEffortLevels?.length ? { efforts: m.supportedEffortLevels } : {}) }));
+  return { id, type: "status", installed: true, path, version: init.claude_code_version, signedIn, email, organization, plan: subscriptionType, billing, models };
+}
+
+/**
+ * Events for one ask, with the reply streamed: text arrives as "delta" pieces while the model writes, so the whole
+ * text block in the finished message is dropped. A message that was never streamed (Claude Code's own notices) keeps it.
+ */
+export function eventMapper(id: string, cwd: string, usingKey = false) {
+  const streamed = new Set<string>();
+  return (msg: SDKMessage): AgentEvent[] => {
+    if (msg.type === "stream_event") {
+      const ev = msg.event;
+      if (ev.type === "message_start") streamed.add(ev.message.id);
+      return ev.type === "content_block_delta" && ev.delta.type === "text_delta" && ev.delta.text ? [{ id, type: "delta", text: ev.delta.text }] : [];
+    }
+    const events = toEvents(id, msg, cwd, usingKey);
+    return msg.type === "assistant" && streamed.has(msg.message.id) ? events.filter((e) => e.type !== "text") : events;
+  };
 }

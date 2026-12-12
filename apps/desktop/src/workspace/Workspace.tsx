@@ -11,7 +11,12 @@ import { SearchDialog } from "./SearchDialog";
 import { ApiKeyDialog } from "./ApiKeyDialog";
 import { BUSY, replyWords, type TurnActions } from "./Turn";
 import { applyAgentEvent } from "./agentTurn";
-import { askLocalAgent, localAgentsAvailable, pickFolder } from "../lib/native/agent";
+import { askLocalAgent, localAgentStatus, localAgentsAvailable, pickFolder } from "../lib/native/agent";
+import { openExternal } from "../lib/native/auth";
+import { folderName, loadSettings, saveSettings, type Settings } from "../lib/settings";
+import { SetupCard, type Blocker } from "./Setup";
+import { ModelPicker } from "./ModelPicker";
+import type { Effort } from "@netmesh/shared";
 import { useAuth } from "../features/auth";
 import { askAtlas, toCloudMessages } from "./cloud";
 import type { AgentEvent } from "@netmesh/shared";
@@ -49,14 +54,36 @@ export function Workspace() {
   const timers = useRef<Record<string, number[]>>({});
   const toastTimer = useRef(0);
   const cancels = useRef<Record<string, () => void>>({});
-  const [newChatFolder, setNewChatFolder] = useState<string | null>(null);
   const { getAccessToken, user, signOut } = useAuth();
+  const [settings, setSettings] = useState(loadSettings);
+  const updateSettings = (patch: Partial<Settings>) => setSettings((s) => { const next = { ...s, ...patch }; saveSettings(next); return next; });
+
+  // Can Claude Code answer? null while the first check runs, or outside the desktop app.
+  const [status, setStatus] = useState<Awaited<ReturnType<typeof localAgentStatus>> | { error: string } | null>(null);
+  const checkStatus = useCallback(() => {
+    if (localAgentsAvailable()) localAgentStatus().then(setStatus, (e: unknown) => setStatus({ error: e instanceof Error ? e.message : String(e) }));
+  }, []);
+  useEffect(checkStatus, [checkStatus]);
+  const blocker: Blocker | null = !status ? null : "error" in status ? "error" : !status.installed ? "install" : !status.billing ? "signin" : null;
+  // Coming back from Terminal or the installer: check again so the fix shows up without a click.
+  useEffect(() => {
+    if (!blocker) return;
+    window.addEventListener("focus", checkStatus);
+    return () => window.removeEventListener("focus", checkStatus);
+  }, [blocker, checkStatus]);
 
   const conv = chats.find((c) => c.id === currentId) ?? null;
-  const agent = agents.find((a) => a.id === (conv?.agentId ?? (newChatFolder ? LOCAL : "atlas"))) ?? agents[0];
+  // The local agent is the main agent; Atlas in the cloud only answers outside the desktop app (browser dev builds).
+  const agentId = conv?.agentId ?? (localAgentsAvailable() ? LOCAL : "atlas");
+  const folder = conv ? conv.cwd ?? null : settings.folder ?? null;
   const pending = chats.flatMap((c) => c.messages.flatMap((m) => (m.role === "assistant" && m.phase === "approval" && m.approval ? [m.approval] : [])));
   const lastMsg = conv?.messages[conv.messages.length - 1];
   const busy = !!lastMsg && lastMsg.role === "assistant" && !!lastMsg.live && BUSY.includes(lastMsg.phase);
+  const agent = {
+    ...(agents.find((a) => a.id === agentId) ?? agents[0]),
+    ...(agentId === LOCAL ? { name: settings.agentName?.trim() || "Atlas" } : {}),
+    status: busy ? (folder ? `Reading ${folderName(folder)}` : "Working…") : blocker ? "Needs setup" : "Ready when you are",
+  };
 
   const showToast = useCallback((text: string, undo?: () => void) => {
     setToastState({ text, undo });
@@ -91,10 +118,10 @@ export function Workspace() {
   };
 
   // ---- Real local agent (desktop app only): events patch the same live message the mock engine drives. ----
-  const runAgent = (cid: string, mid: string, prompt: string, cwd: string, sessionId?: string) => {
+  const runAgent = (cid: string, mid: string, prompt: string, cwd: string, opts: { sessionId?: string; model?: string; effort?: Effort }) => {
     cancels.current[cid]?.();
-    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], error: undefined, chip: undefined, prompt });
-    cancels.current[cid] = askLocalAgent(prompt, cwd, sessionId, (e) => {
+    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined, prompt });
+    cancels.current[cid] = askLocalAgent(prompt, cwd, opts, (e) => {
       if (e.type === "session") setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, sessionId: e.sessionId } : c)));
       else patch(cid, mid, (m) => applyAgentEvent(m, e));
     });
@@ -102,7 +129,7 @@ export function Workspace() {
 
   const runAtlas = async (cid: string, mid: string, history: Message[]) => {
     cancels.current[cid]?.();
-    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], error: undefined, chip: undefined });
+    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined });
     const token = await getAccessToken();
     const onEvent = (e: AgentEvent) => patch(cid, mid, (m) => applyAgentEvent(m, e));
     if (!token) return onEvent({ id: mid, type: "error", message: "Your session ended. Sign in again." });
@@ -124,28 +151,46 @@ export function Workspace() {
     return { cid, mid: reply.id, history: [...(target?.messages ?? []), user] };
   };
 
-  // Chats in a folder go to the local agent; everything else goes to Atlas in the cloud.
+  // Model and effort: a chat keeps what was picked in it; otherwise the last pick is the default.
+  const models = status && "models" in status ? status.models ?? [] : [];
+  const choiceFor = (c: Conversation | null) => ({ model: c?.model ?? settings.model, effort: c?.model ? c.effort : settings.effort });
+  const pickModel = (model: string, effort: Effort | undefined) => {
+    updateSettings({ model, effort });
+    if (conv) setChats((cs) => cs.map((c) => (c.id === conv.id ? { ...c, model, effort } : c)));
+  };
+
+  /** Asks for a folder and makes it the default for new chats. */
+  const chooseDefaultFolder = async () => {
+    const dir = await pickFolder();
+    if (dir) updateSettings({ folder: dir });
+    return dir;
+  };
+
+  // New chats go to the local agent in the default folder (asked for once if there isn't one).
   const send = async (text: string, intoNew = false) => {
     const target = intoNew ? null : conv;
-    if (target ? target.agentId === LOCAL : !!newChatFolder) {
-      const cwd = target?.cwd ?? newChatFolder ?? (await pickFolder());
+    if ((target?.agentId ?? (localAgentsAvailable() ? LOCAL : "atlas")) === LOCAL) {
+      const cwd = target?.cwd ?? settings.folder ?? (await chooseDefaultFolder());
       if (!cwd) return; // picker cancelled: keep the draft unsent
       const { cid, mid } = addTurn(text, target, LOCAL, cwd);
-      setNewChatFolder(null);
-      runAgent(cid, mid, text, cwd, target?.sessionId);
+      runAgent(cid, mid, text, cwd, { sessionId: target?.sessionId, ...choiceFor(target) });
     } else {
       const { cid, mid, history } = addTurn(text, target, "atlas");
       void runAtlas(cid, mid, history);
     }
   };
 
-  /** Points this chat (or the next new one) at a folder, handing it to the local agent. */
-  const workInFolder = async () => {
+  /** Points this chat at another folder (a fresh Claude Code session there), or changes the default for new chats. */
+  const changeFolder = async () => {
     const dir = await pickFolder();
     if (!dir) return;
-    if (conv) setChats((cs) => cs.map((c) => (c.id === conv.id ? { ...c, agentId: LOCAL, cwd: dir, sessionId: undefined } : c)));
-    else setNewChatFolder(dir);
-    showToast(`Workspace reader will work in ${dir}`);
+    if (conv) {
+      setChats((cs) => cs.map((c) => (c.id === conv.id ? { ...c, agentId: LOCAL, cwd: dir, sessionId: undefined } : c)));
+      showToast(`${agent.name} reads ${folderName(dir)} from your next message`);
+    } else {
+      updateSettings({ folder: dir });
+      showToast(`New chats read ${folderName(dir)}`);
+    }
   };
 
   const stop = () => {
@@ -158,7 +203,7 @@ export function Workspace() {
   /** Re-runs a real agent turn in place. */
   const again = (m: AssistantMessage, prompt: string) => {
     if (!conv) return;
-    if (conv.agentId === LOCAL && conv.cwd) return runAgent(conv.id, m.id, prompt, conv.cwd, conv.sessionId);
+    if (conv.agentId === LOCAL && conv.cwd) return runAgent(conv.id, m.id, prompt, conv.cwd, { sessionId: conv.sessionId, ...choiceFor(conv) });
     void runAtlas(conv.id, m.id, conv.messages.slice(0, conv.messages.findIndex((x) => x.id === m.id)));
   };
 
@@ -242,7 +287,14 @@ export function Workspace() {
           onClose={() => setDrawer("none")}
         />
         <ChatPane
-          conv={conv} agentName={agent.name} firstName={user?.firstName?.trim() || null} busy={busy} onWorkInFolder={localAgentsAvailable() ? workInFolder : undefined} toolsOn={tools.filter((t) => t.on).length} needsCount={pending.length}
+          conv={conv} agentName={agent.name} firstName={user?.firstName?.trim() || null} busy={busy}
+          folder={folder} onChangeFolder={localAgentsAvailable() ? changeFolder : undefined}
+          picker={agentId === LOCAL && models.length > 0 && <ModelPicker models={models} {...choiceFor(conv)} onChange={pickModel} />} blocked={!!blocker && blocker !== "error"}
+          setup={(blocker ?? (localAgentsAvailable() && !folder ? "folder" : null)) && (
+            <SetupCard blocker={blocker ?? "folder"} agentName={agent.name} error={status && "error" in status ? status.error : undefined}
+              onInstall={() => void openExternal("https://claude.com/claude-code")} onUseKey={() => setOverlay("key")}
+              onChooseFolder={() => void chooseDefaultFolder()} onCheck={checkStatus} />
+          )} toolsOn={tools.filter((t) => t.on).length} needsCount={pending.length}
           actionsFor={actionsFor} onSend={send} onStop={stop} onOptions={() => setOverlay("menu")}
           onTools={() => { setTab("tools"); showActivity(); }}
           onExpand={() => { setNavOpen(true); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-brand .ws-icon-btn")?.focus()); }}
@@ -284,7 +336,7 @@ export function Workspace() {
           onClose={() => { setOverlay("none"); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-account")?.focus()); }}
           onSignOut={() => { setOverlay("none"); signOut().catch(() => showToast("Couldn’t sign out. Try again.")); }} />
       )}
-      {overlay === "key" && <ApiKeyDialog onClose={() => setOverlay("none")} onDone={(t) => showToast(t)} />}
+      {overlay === "key" && <ApiKeyDialog onClose={() => setOverlay("none")} onDone={(t) => { showToast(t); checkStatus(); }} />}
       {toast && <Toast text={toast.text} onUndo={toast.undo} />}
     </div>
   );
