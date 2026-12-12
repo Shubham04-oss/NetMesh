@@ -51,12 +51,24 @@ export async function openExternal(url: string): Promise<void> {
  */
 export async function onAuthCallback(handler: (url: string) => void): Promise<() => void> {
   if (!isTauri()) return () => {};
-  // Rust keeps the latest auth URL until taken; the event is only a "something arrived" signal.
-  const drain = async () => {
-    const url = await invoke<string | null>("take_auth_url");
-    if (url) handler(url);
-  };
-  const unlisten = await listen("auth-callback", () => void drain());
-  await drain();
-  return unlisten;
+  authListening ??= listen("auth-callback", () => void drainAuthUrl()).catch((err) => {
+    authListening = undefined;
+    throw err;
+  });
+  await authListening;
+  const entry = (url: string) => handler(url); // own identity, so registering one function twice unsubscribes separately
+  authHandlers.add(entry);
+  await drainAuthUrl();
+  return () => void authHandlers.delete(entry);
+}
+
+// Rust keeps the latest auth URL until taken and the event is only a "something arrived" signal,
+// so one shared listener takes it and hands it to every handler (ORY-349).
+const authHandlers = new Set<(url: string) => void>();
+let authListening: Promise<unknown> | undefined;
+
+async function drainAuthUrl() {
+  if (authHandlers.size === 0) return; // leave it in Rust for the next subscriber
+  const url = await invoke<string | null>("take_auth_url");
+  if (url) for (const h of [...authHandlers]) h(url);
 }

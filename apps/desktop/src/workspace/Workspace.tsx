@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "./Workspace.css";
 import type { AssistantMessage, Conversation, Message } from "./mock";
 import { agents, conversations, scriptedTurn, tools as initialTools } from "./mock";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, displayName } from "./Sidebar";
 import { ChatPane } from "./ChatPane";
 import { ActivityPanel, type PanelTab } from "./ActivityPanel";
 import { ChatMenu, DeleteDialog, RenameBar, Toast } from "./ChatOptions";
@@ -25,8 +25,9 @@ type Patch = Partial<AssistantMessage> | ((m: AssistantMessage) => Partial<Assis
 const needsYou = (c: Conversation) => c.messages.some((m) => m.role === "assistant" && m.phase === "approval" && !!m.approval);
 
 export function Workspace() {
-  const [chats, setChats] = useState<Conversation[]>(conversations);
-  const [currentId, setCurrentId] = useState<string | null>("c1");
+  // Sample chats are for development only; a real user starts with none.
+  const [chats, setChats] = useState<Conversation[]>(import.meta.env.DEV ? conversations : []);
+  const [currentId, setCurrentId] = useState<string | null>(import.meta.env.DEV ? "c1" : null);
   const [tab, setTab] = useState<PanelTab>("activity");
   const [tools, setTools] = useState(initialTools);
   const [overlay, setOverlay] = useState<Overlay>("none");
@@ -37,7 +38,7 @@ export function Workspace() {
   const toastTimer = useRef(0);
   const cancels = useRef<Record<string, () => void>>({});
   const [newChatFolder, setNewChatFolder] = useState<string | null>(null);
-  const { getAccessToken } = useAuth();
+  const { getAccessToken, user } = useAuth();
 
   const conv = chats.find((c) => c.id === currentId) ?? null;
   const agent = agents.find((a) => a.id === (conv?.agentId ?? (newChatFolder ? LOCAL : "atlas"))) ?? agents[0];
@@ -223,13 +224,13 @@ export function Workspace() {
     <div className="ws" data-drawer={drawer} data-collapsed={collapsed}>
       <div className="ws-panes" style={{ display: "contents" }} aria-hidden={modal || undefined} inert={modal || undefined}>
         <Sidebar
-          agent={agent} chats={chats} currentId={currentId} needsYou={needsYou}
+          agent={agent} chats={chats} currentId={currentId} needsYou={needsYou} userName={displayName(user)}
           onPick={pick} onNew={newChat} onSearch={() => setOverlay("search")}
           onCollapse={() => { setCollapsed(true); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-expand")?.focus()); }}
           onClose={() => setDrawer("none")}
         />
         <ChatPane
-          conv={conv} agentName={agent.name} busy={busy} onWorkInFolder={localAgentsAvailable() ? workInFolder : undefined} toolsOn={tools.filter((t) => t.on).length} needsCount={pending.length}
+          conv={conv} agentName={agent.name} firstName={user?.firstName?.trim() || null} busy={busy} onWorkInFolder={localAgentsAvailable() ? workInFolder : undefined} toolsOn={tools.filter((t) => t.on).length} needsCount={pending.length}
           actionsFor={actionsFor} onSend={send} onStop={stop} onOptions={() => setOverlay("menu")}
           onTools={() => { setTab("tools"); setDrawer("activity"); }}
           onExpand={() => setCollapsed(false)} onOpenDrawer={setDrawer} drawer={drawer}
