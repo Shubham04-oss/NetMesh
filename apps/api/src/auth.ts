@@ -107,7 +107,20 @@ export const requireAuth = createMiddleware<{ Bindings: Env; Variables: { auth: 
 
 const ok = (c: Context) => c.json({ ok: true as const }, 200);
 
+// WorkOS only sends password reset links to an https URL, so this page passes the token on to the desktop app.
+const resetPage = (body: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Reset your Oryxa password</title><body style="font:16px/1.5 system-ui;max-width:28rem;margin:15vh auto;padding:0 16px">${body}`;
+
 export const authRoutes = new Hono<{ Bindings: Env }>()
+  .get("/reset", (c) => {
+    const token = c.req.query("token") ?? "";
+    const noStore = { "cache-control": "no-store", "referrer-policy": "no-referrer" };
+    // Only [A-Za-z0-9_-] reaches the HTML below, so nothing needs escaping.
+    if (!/^[\w-]{1,512}$/.test(token)) return c.html(resetPage("<p>This reset link is incomplete. Ask for a new one from the Oryxa app.</p>"), 400, noStore);
+    const link = `oryxa://auth/reset?token=${token}`;
+    return c.html(resetPage(`<p><a href="${link}">Open Oryxa to choose a new password</a></p>
+<p style="color:#666">Open this link on the computer where Oryxa is installed.</p><script>location.href = "${link}"</script>`), 200, noStore);
+  })
   .post("/sign-up", rateLimit, body(SignUpBody), async (c) => {
     const b = c.req.valid("json");
     const um = userManagement(c.env);
