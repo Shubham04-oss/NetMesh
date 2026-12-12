@@ -1,8 +1,11 @@
 // Wire protocol between the desktop app and the local agent sidecar: one JSON object per line.
 
-/** App -> sidecar. `sessionId` continues an earlier conversation with the agent. */
+/**
+ * App -> sidecar. `sessionId` continues an earlier conversation with the agent.
+ * `apiKey` is the user's Anthropic API key; without it Claude Code uses its own sign-in (e.g. a Claude subscription).
+ */
 export type AgentRequest =
-  | { type: "ask"; id: string; prompt: string; cwd: string; sessionId?: string }
+  | { type: "ask"; id: string; prompt: string; cwd: string; sessionId?: string; apiKey?: string }
   | { type: "cancel"; id: string };
 
 /** Sidecar -> app. Every event carries the `id` of the ask it belongs to. */

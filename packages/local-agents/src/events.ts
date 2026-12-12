@@ -16,10 +16,15 @@ export function toolLabels(name: string, input: Input, cwd: string): { label: st
   }
 }
 
-/** Turns one SDK message into the app's events. Messages the app doesn't show map to []. */
-export function toEvents(id: string, msg: SDKMessage, cwd: string): AgentEvent[] {
+export const SIGNED_OUT = "Claude Code isn’t signed in. Open Terminal, run claude and sign in, or choose Reconnect Claude to add an Anthropic API key.";
+export const BAD_KEY = "Claude rejected your Anthropic API key. Choose Reconnect Claude to change it, or remove it to use your Claude Code sign-in.";
+
+/** Turns one SDK message into the app's events. Messages the app doesn't show map to []. `usingKey`: the turn runs on the user's API key. */
+export function toEvents(id: string, msg: SDKMessage, cwd: string, usingKey = false): AgentEvent[] {
   if (msg.type === "system" && msg.subtype === "init") return [{ id, type: "session", sessionId: msg.session_id }];
   if (msg.type === "assistant") {
+    // Claude Code's own text ("Not logged in · Please run /login") means nothing inside Oryxa.
+    if (msg.error === "authentication_failed") return [{ id, type: "error", message: usingKey ? BAD_KEY : SIGNED_OUT }];
     return msg.message.content.flatMap((b): AgentEvent[] => {
       if (b.type === "text" && b.text.trim()) return [{ id, type: "text", text: b.text }];
       if (b.type === "tool_use") return [{ id, type: "tool", toolId: b.id, ...toolLabels(b.name, b.input as Input, cwd) }];

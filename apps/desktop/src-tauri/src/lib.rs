@@ -7,7 +7,8 @@ const AUTH_URL_PREFIX: &str = "oryxa://auth/";
 /// Event that tells the frontend to call `take_auth_url`.
 const AUTH_CALLBACK_EVENT: &str = "auth-callback";
 const KEYRING_SERVICE: &str = "in.oryxa.desktop";
-const KEYRING_ACCOUNT: &str = "refresh_token";
+/// Keychain items the webview may read and write: the session and the optional Anthropic API key for the local agent.
+const KEYRING_ACCOUNTS: [&str; 2] = ["refresh_token", "anthropic_api_key"];
 
 /// Latest auth deep link not yet consumed by the frontend (covers cold start,
 /// where the URL arrives before any JS listener exists).
@@ -30,8 +31,11 @@ fn take_auth_url(pending: tauri::State<'_, PendingAuthUrl>) -> Option<String> {
     pending.0.lock().unwrap().take()
 }
 
-fn keyring_entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_ACCOUNT).map_err(keyring_error)
+fn keyring_entry(name: &str) -> Result<keyring::Entry, String> {
+    if !KEYRING_ACCOUNTS.contains(&name) {
+        return Err(format!("Unknown keychain item: {name}"));
+    }
+    keyring::Entry::new(KEYRING_SERVICE, name).map_err(keyring_error)
 }
 
 fn keyring_error(err: keyring::Error) -> String {
@@ -45,22 +49,22 @@ fn keyring_error(err: keyring::Error) -> String {
 
 // `async` so keychain calls (which can block on OS prompts/D-Bus) stay off the main thread.
 #[tauri::command(async)]
-fn save_refresh_token(token: String) -> Result<(), String> {
-    keyring_entry()?.set_password(&token).map_err(keyring_error)
+fn save_secret(name: String, value: String) -> Result<(), String> {
+    keyring_entry(&name)?.set_password(&value).map_err(keyring_error)
 }
 
 #[tauri::command(async)]
-fn load_refresh_token() -> Result<Option<String>, String> {
-    match keyring_entry()?.get_password() {
-        Ok(token) => Ok(Some(token)),
+fn load_secret(name: String) -> Result<Option<String>, String> {
+    match keyring_entry(&name)?.get_password() {
+        Ok(value) => Ok(Some(value)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(err) => Err(keyring_error(err)),
     }
 }
 
 #[tauri::command(async)]
-fn clear_refresh_token() -> Result<(), String> {
-    match keyring_entry()?.delete_credential() {
+fn clear_secret(name: String) -> Result<(), String> {
+    match keyring_entry(&name)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(err) => Err(keyring_error(err)),
     }
@@ -148,9 +152,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             take_auth_url,
             window_material,
-            save_refresh_token,
-            load_refresh_token,
-            clear_refresh_token
+            save_secret,
+            load_secret,
+            clear_secret
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -158,7 +162,13 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::is_auth_url;
+    use super::{is_auth_url, keyring_entry};
+
+    #[test]
+    fn keychain_only_allows_known_items() {
+        assert_eq!(keyring_entry("other").err().as_deref(), Some("Unknown keychain item: other"));
+        assert_eq!(keyring_entry("").err().as_deref(), Some("Unknown keychain item: "));
+    }
 
     #[test]
     fn filters_auth_urls() {

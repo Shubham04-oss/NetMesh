@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { toEvents, toolLabels } from "./events";
+import { BAD_KEY, SIGNED_OUT, toEvents, toolLabels } from "./events";
 
 const m = (x: unknown) => x as SDKMessage;
 
@@ -25,4 +25,10 @@ test("maps text, tool use, tool results and results", () => {
     .toEqual([{ id: "1", type: "error", message: "Invalid API key" }]);
   expect(toEvents("1", m({ type: "result", subtype: "error_max_turns", errors: [] }), "/w"))
     .toEqual([{ id: "1", type: "error", message: "error_max_turns" }]);
+});
+
+test("explains sign-in failures instead of showing Claude Code's text", () => {
+  const authFailed = m({ type: "assistant", error: "authentication_failed", message: { content: [{ type: "text", text: "Not logged in · Please run /login" }] } });
+  expect(toEvents("1", authFailed, "/w")).toEqual([{ id: "1", type: "error", message: SIGNED_OUT }]);
+  expect(toEvents("1", authFailed, "/w", true)).toEqual([{ id: "1", type: "error", message: BAD_KEY }]);
 });

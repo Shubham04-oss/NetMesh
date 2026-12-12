@@ -1,5 +1,5 @@
 // Bridge to the local agent sidecar (packages/local-agents, shipped as binaries/oryxa-agent).
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Command, type Child } from "@tauri-apps/plugin-shell";
 import type { AgentEvent, AgentRequest } from "@netmesh/shared";
@@ -36,15 +36,25 @@ async function send(req: AgentRequest) {
   await (await (child ??= start())).write(JSON.stringify(req) + "\n");
 }
 
+// Optional Anthropic API key, kept in the keychain. Without one the agent uses Claude Code's own sign-in.
+const API_KEY = { name: "anthropic_api_key" };
+export const loadApiKey = () => invoke<string | null>("load_secret", API_KEY);
+export const saveApiKey = (value: string) => invoke<void>("save_secret", { ...API_KEY, value });
+export const clearApiKey = () => invoke<void>("clear_secret", API_KEY);
+
 /** Ask the local agent about `cwd`. Events stream to `onEvent` until "done" or "error". Returns a cancel function. */
 export function askLocalAgent(prompt: string, cwd: string, sessionId: string | undefined, onEvent: (e: AgentEvent) => void): () => void {
   const id = crypto.randomUUID();
+  let cancelled = false;
   listeners.set(id, (e) => {
     if (e.type === "done" || e.type === "error") listeners.delete(id);
     onEvent(e);
   });
-  send({ type: "ask", id, prompt, cwd, sessionId }).catch((err) => listeners.get(id)?.({ id, type: "error", message: String(err) }));
+  loadApiKey()
+    .then((apiKey) => cancelled ? undefined : send({ type: "ask", id, prompt, cwd, sessionId, apiKey: apiKey ?? undefined }))
+    .catch((err) => listeners.get(id)?.({ id, type: "error", message: String(err) }));
   return () => {
+    cancelled = true;
     listeners.delete(id);
     void send({ type: "cancel", id }).catch(() => {});
   };

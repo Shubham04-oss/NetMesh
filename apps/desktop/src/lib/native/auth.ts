@@ -15,7 +15,7 @@ export async function saveRefreshToken(token: string): Promise<void> {
     sessionStorage.setItem(DEV_TOKEN_KEY, token);
     return;
   }
-  await invoke("save_refresh_token", { token });
+  await invoke("save_secret", { name: "refresh_token", value: token });
 }
 
 export async function loadRefreshToken(): Promise<string | null> {
@@ -23,7 +23,7 @@ export async function loadRefreshToken(): Promise<string | null> {
     warnDevFallback();
     return sessionStorage.getItem(DEV_TOKEN_KEY);
   }
-  return invoke<string | null>("load_refresh_token");
+  return invoke<string | null>("load_secret", { name: "refresh_token" });
 }
 
 export async function clearRefreshToken(): Promise<void> {
@@ -31,7 +31,7 @@ export async function clearRefreshToken(): Promise<void> {
     sessionStorage.removeItem(DEV_TOKEN_KEY);
     return;
   }
-  await invoke("clear_refresh_token");
+  await invoke("clear_secret", { name: "refresh_token" });
 }
 
 export async function openExternal(url: string): Promise<void> {
