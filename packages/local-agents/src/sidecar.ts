@@ -1,7 +1,9 @@
 // Local agent sidecar: reads AgentRequest lines on stdin, writes AgentEvent lines on stdout.
+import { tmpdir } from "node:os";
+import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent, AgentRequest } from "@netmesh/shared";
-import { workspaceAgent } from "./index";
-import { toEvents } from "./events";
+import { workspaceAgent, workspaceOptions } from "./index";
+import { toEvents, toStatus } from "./events";
 import { findClaude } from "./claude-path";
 
 const running = new Map<string, AbortController>();
@@ -28,6 +30,29 @@ async function ask({ id, prompt, cwd, sessionId, apiKey }: Extract<AgentRequest,
   }
 }
 
+async function status({ id, apiKey }: Extract<AgentRequest, { type: "status" }>) {
+  const claude = findClaude();
+  if (!claude) return emit({ id, type: "status", installed: false });
+  // A prompt stream that never yields: Claude Code starts and reports its account, and no message reaches the model.
+  let stop!: () => void;
+  const prompt = (async function* () { await new Promise<void>((r) => (stop = r)); })();
+  const q = query({ prompt, options: workspaceOptions(tmpdir(), {
+    pathToClaudeCodeExecutable: claude,
+    ...(apiKey ? { env: { ...process.env, ANTHROPIC_API_KEY: apiKey } } : {}),
+  }) });
+  let timer: Timer | undefined;
+  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Claude Code didn't answer in time.")), 20_000); });
+  try {
+    emit(toStatus(id, claude, await Promise.race([q.initializationResult(), timeout])));
+  } catch (err) {
+    emit({ id, type: "error", message: err instanceof Error ? err.message : String(err) });
+  } finally {
+    clearTimeout(timer);
+    stop?.();
+    q.close();
+  }
+}
+
 let buf = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk: string) => {
@@ -40,6 +65,7 @@ process.stdin.on("data", (chunk: string) => {
     try { req = JSON.parse(line); } catch { continue; } // only the app writes here; ignore garbage
     if (req.type === "ask") void ask(req);
     else if (req.type === "cancel") running.get(req.id)?.abort();
+    else if (req.type === "status") void status(req);
   }
 });
 process.stdin.on("end", () => process.exit(0)); // the app quit
