@@ -12,6 +12,7 @@ const routes: Record<string, (b: any) => [number, unknown]> = {
   "/auth/magic/send": () => [200, { ok: true }],
   "/auth/magic/verify": (b) => (b.code === "000000" ? [400, { error: { code: "invalid_request", message: "Invalid code." } }] : [200, authed()]),
   "/auth/email/verify": (b) => (b.code === "000000" ? [400, { error: { code: "invalid_request", message: "Invalid code." } }] : [200, authed()]),
+  "/auth/email/resend": () => [200, { ok: true }],
   "/auth/password/forgot": () => [200, { ok: true }],
   "/auth/password/reset": () => [200, { ok: true }],
   "/auth/oauth/url": (b) => [200, { url: `https://example.com/?state=${b.state}` }],

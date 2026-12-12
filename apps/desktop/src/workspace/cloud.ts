@@ -1,5 +1,5 @@
 // Client for Atlas, the cloud agent on the Oryxa API: POST /agents/atlas/chat streams AgentEvent lines.
-import type { AgentEvent, CloudChatRequest } from "@netmesh/shared";
+import type { AgentEvent, ApiError, CloudChatRequest } from "@netmesh/shared";
 import { BASE_URL } from "../features/auth/api";
 import type { Message } from "./mock";
 
@@ -24,7 +24,10 @@ export function askAtlas(messages: CloudChatRequest["messages"], token: string, 
       body: JSON.stringify({ id, messages } satisfies CloudChatRequest),
       signal: ctl.signal,
     });
-    if (!res.ok || !res.body) return fail(res.status === 401 ? "Your session ended. Sign in again." : "Atlas is unavailable right now. Try again.");
+    if (res.status === 401) return fail("Your session ended. Sign in again.");
+    // 429: the API says which limit was hit and when it resets.
+    if (res.status === 429) return fail(await res.json().then((b: ApiError) => b.error.message, () => "You’ve hit the Atlas usage limit. Try again later."));
+    if (!res.ok || !res.body) return fail("Atlas is unavailable right now. Try again.");
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buf = "";
     for (;;) {

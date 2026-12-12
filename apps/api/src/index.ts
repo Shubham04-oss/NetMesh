@@ -6,6 +6,9 @@ import { z } from "zod";
 import type { AgentEvent, Health } from "@netmesh/shared";
 import { authRoutes, requireAuth, type ApiErrorBody } from "./auth";
 import { atlas, chunkMapper } from "./atlas";
+import { atlasLimits } from "./limits";
+
+export { UserStore } from "./limits";
 
 const CloudChatBody = z.object({
   id: z.string().min(1).max(100),
@@ -23,7 +26,7 @@ const app = new Hono<{ Bindings: Env }>()
   .route("/auth", authRoutes)
   // Streams AgentEvent lines. The conversation is sent whole each time.
   // ponytail: no server-side memory yet; move threads into a Durable Object when chats need to sync across devices.
-  .post("/agents/atlas/chat", requireAuth, zValidator("json", CloudChatBody), async (c) => {
+  .post("/agents/atlas/chat", requireAuth, zValidator("json", CloudChatBody), atlasLimits, async (c) => {
     const { id, messages } = c.req.valid("json");
     const started = Date.now();
     const { map, flush } = chunkMapper(id);
