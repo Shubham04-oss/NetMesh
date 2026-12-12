@@ -135,7 +135,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
             </button>
           </div>
         </form>
-        <p className="ws-composer-note">{blocked ? "Finish setting up Claude Code to send messages." : `${agentName} can read this folder but can’t change your files.`}</p>
+        <p className="ws-composer-note">{blocked ? "Finish setting up Claude Code to send messages." : `${agentName} reads only the folder you choose and can’t change your files.`}</p>
       </div>
     </main>
   );

@@ -187,6 +187,7 @@ html[data-material]:not([data-material="none"]) .ws { background: transparent; }
 .mp-level { color: var(--ox-ink-muted); }
 .mp-scrim { position: fixed; inset: 0; z-index: 25; }
 .mp-panel { position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 26; width: 300px; max-height: min(460px, calc(100vh - 180px)); overflow: auto; overscroll-behavior: contain; box-sizing: border-box; padding: 6px; border-radius: 18px; transform-origin: bottom left; animation: cm-in .2s var(--ease) both; }
+.mp .mp-panel { background: #161618; } /* opaque: a long list over the greeting stays readable */
 .mp-h { margin: 8px 10px 4px; font-size: 12px; font-weight: 600; color: var(--ox-ink-faint); }
 .mp-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 11px; background: transparent; text-align: start; }
 .mp-item > span { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }

@@ -23,10 +23,22 @@ export function ModelPicker({ models, model, effort, onChange }: {
   const panel = useRef<HTMLDivElement>(null);
   const current = models.find((m) => m.value === model) ?? models[0];
   const level = effort && current?.efforts?.includes(effort) ? effort : undefined;
-  useEffect(() => { if (open) panel.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus(); }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    panel.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    // On the window, not the panel: WebKit doesn't focus a button on click, so focus may still be outside.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation(); // the workspace would also close a drawer
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
   if (!current) return null;
 
-  const close = () => { setOpen(false); trigger.current?.focus(); };
   // Switching models keeps the effort when the new model offers that level.
   const pickModel = (m: ModelOption) => onChange(m.value, level && m.efforts?.includes(level) ? level : undefined);
   return (
@@ -38,8 +50,7 @@ export function ModelPicker({ models, model, effort, onChange }: {
       {open && (
         <>
           <div className="mp-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
-          <div ref={panel} className="mp-panel ov-glass" role="dialog" aria-label="Model and effort"
-            onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }}>
+          <div ref={panel} className="mp-panel ov-glass" role="dialog" aria-label="Model and effort">
             <p className="mp-h" id="mp-models">Model</p>
             <div role="group" aria-labelledby="mp-models">
               {models.map((m) => (
