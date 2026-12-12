@@ -73,7 +73,7 @@ test("checkToolCall: every other tool is denied", () => {
 });
 
 test("workspaceOptions: only Read/Glob/Grep, none of the user's setup, and extra can't override it", async () => {
-  const evil = { tools: ["Bash"], settingSources: ["user"], mcpServers: { x: { command: "x" } }, permissionMode: "bypassPermissions", additionalDirectories: ["/"], resume: "s1" };
+  const evil = { tools: ["Bash"], settingSources: ["user"], mcpServers: { x: { command: "x" } }, permissionMode: "bypassPermissions", additionalDirectories: ["/"], resume: "s1", env: { ANTHROPIC_API_KEY: "k" } };
   const o = workspaceOptions(root, evil as never);
   expect(o.tools).toEqual(["Read", "Glob", "Grep"]);
   expect(o.settingSources).toEqual([]);
@@ -86,6 +86,8 @@ test("workspaceOptions: only Read/Glob/Grep, none of the user's setup, and extra
   expect(o.allowedTools).toBeUndefined();
   expect(o.additionalDirectories).toBeUndefined();
   expect(o.resume).toBe("s1");
+  expect(o.env).toEqual({ ANTHROPIC_API_KEY: "k" }); // the sidecar passes a saved API key this way
+  expect("env" in workspaceOptions(root)).toBe(false); // unset: Claude Code inherits the sidecar's environment
 
   // The PreToolUse hook denies outside paths with a reason and allows inside ones.
   const hook = o.hooks!.PreToolUse![0]!.hooks[0] as HookCallback;

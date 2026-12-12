@@ -3,7 +3,7 @@ import { query, type CanUseTool, type HookCallback, type Options } from "@anthro
 import { AGENT_TOOLS, checkToolCall } from "./confine";
 
 /** The only options a caller may set. Everything else is fixed so the lock-down can't be overridden. */
-export type WorkspaceExtra = Pick<Options, "abortController" | "resume" | "pathToClaudeCodeExecutable">;
+export type WorkspaceExtra = Pick<Options, "abortController" | "resume" | "pathToClaudeCodeExecutable" | "env">;
 
 /** Options for the workspace agent: read-only, confined to `cwd`, none of the user's Claude Code setup. */
 export function workspaceOptions(cwd: string, extra: WorkspaceExtra = {}): Options {
@@ -31,6 +31,8 @@ export function workspaceOptions(cwd: string, extra: WorkspaceExtra = {}): Optio
     abortController: extra.abortController,
     resume: extra.resume,
     pathToClaudeCodeExecutable: extra.pathToClaudeCodeExecutable,
+    // Allowed because the sidecar's own environment already reaches Claude Code; a caller-set env grants nothing new.
+    ...(extra.env ? { env: extra.env } : {}),
     cwd,
     systemPrompt: {
       type: "preset",
