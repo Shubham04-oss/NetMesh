@@ -1,14 +1,16 @@
 // Middle pane: header, thread, composer (Main.dc.html <main> + Chat.dc.html states).
 import { useEffect, useRef, useState } from "react";
 import type { AssistantMessage, Conversation } from "./mock";
-import { suggestions, user } from "./mock";
+import { suggestions } from "./mock";
 import { AssistantTurn, type TurnActions } from "./Turn";
 import banner from "../assets/oryxa/ring-banner-right-2400.webp";
 import { ArrowUp, MenuIcon, MoreIcon, PaperclipIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
 
-export function ChatPane({ conv, agentName, onWorkInFolder, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, onOpenDrawer, drawer }: {
+export function ChatPane({ conv, agentName, firstName, onWorkInFolder, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, onOpenDrawer, drawer }: {
   conv: Conversation | null;
   agentName: string;
+  /** Signed-in user's first name; the greeting drops it when missing. */
+  firstName: string | null;
   /** Desktop only: choose a folder for the local agent. */
   onWorkInFolder?: () => void;
   busy: boolean;
@@ -79,7 +81,7 @@ export function ChatPane({ conv, agentName, onWorkInFolder, busy, toolsOn, needs
           <div className="ws-hello rise" style={{ animationDelay: ".06s" }}>
             <figure className="banner" role="img" aria-label="A ringed galaxy in a dark sky" style={{ backgroundImage: `url(${banner})` }}>
               <div>
-                <h2>Good to meet you, {user.name.split(/\s+/)[0]}</h2>
+                <h2>Good to meet you{firstName ? `, ${firstName}` : ""}</h2>
                 <p>I’m {agentName}. I work only for you and ask before anything leaves your workspace.</p>
               </div>
             </figure>

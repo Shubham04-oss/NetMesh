@@ -1,23 +1,32 @@
 // Left pane: brand, agent, new chat / search, chat list, account (Main.dc.html <nav>).
+import type { User } from "@netmesh/shared";
 import type { Agent, Conversation } from "./mock";
-import { user } from "./mock";
 import { ChatIcon, ChevronDown, CloseIcon, Logo, SearchIcon, SidebarIcon } from "./icons";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? "⌘" : "Ctrl+";
 
-export function Sidebar({ agent, chats, currentId, needsYou, onPick, onNew, onSearch, onCollapse, onClose }: {
+const WORKSPACE = "Personal workspace"; // static until the server has workspaces
+
+/** Full name when the account has one, else the email (names are optional). */
+export function displayName(user: User | null): string {
+  const name = [user?.firstName, user?.lastName].map((s) => s?.trim()).filter(Boolean).join(" ");
+  return name || user?.email || "You";
+}
+
+export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, onNew, onSearch, onCollapse, onClose }: {
   agent: Agent;
   chats: Conversation[];
   currentId: string | null;
   needsYou: (c: Conversation) => boolean;
+  userName: string;
   onPick: (id: string) => void;
   onNew: () => void;
   onSearch: () => void;
   onCollapse: () => void;
   onClose: () => void;
 }) {
-  const words = user.name.trim().split(/\s+/);
+  const words = userName.trim().split(/\s+/);
   const initials = (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
   const groups = (["Today", "Earlier"] as const).map((g) => ({ label: g, items: chats.filter((c) => c.group === g) })).filter((g) => g.items.length);
   return (
@@ -67,9 +76,9 @@ export function Sidebar({ agent, chats, currentId, needsYou, onPick, onNew, onSe
         ))}
       </div>
 
-      <button type="button" className="row ws-account" aria-label={`${user.name}, ${user.workspace}`}>
+      <button type="button" className="row ws-account" aria-label={`${userName}, ${WORKSPACE}`}>
         <span aria-hidden="true" className="ws-avatar">{initials}</span>
-        <span className="ws-account-text"><span className="trunc" title={user.name}>{user.name}</span><span>{user.workspace}</span></span>
+        <span className="ws-account-text"><span className="trunc" title={userName}>{userName}</span><span>{WORKSPACE}</span></span>
         <ChevronDown />
       </button>
     </nav>
