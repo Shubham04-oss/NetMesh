@@ -70,7 +70,7 @@ export function AssistantTurn({ m, act }: { m: AssistantMessage; act: TurnAction
         {done && (
           <button type="button" className="c-chip fadein" aria-expanded={open} aria-controls={`steps-${m.id}`} onClick={act.toggleSteps}>
             <span className="c-moon" aria-hidden="true" />
-            {scriptedTurn.chipLabel}
+            {m.prompt ? m.chip ?? "Working…" : scriptedTurn.chipLabel}
             <ChevronRight />
           </button>
         )}
@@ -81,7 +81,7 @@ export function AssistantTurn({ m, act }: { m: AssistantMessage; act: TurnAction
                 const s = status[i] ?? "wait";
                 if (s === "wait") return null;
                 const label = s === "fail" ? st.failLabel ?? st.doneLabel : s === "run" ? st.runLabel : st.doneLabel;
-                const meta = s === "run" && i === 2 ? "0:0" + Math.min(9, (m.term ?? 0) + 1) : s === "done" ? st.meta ?? "" : "";
+                const meta = s === "run" && st.term ? "0:0" + Math.min(9, (m.term ?? 0) + 1) : s === "done" ? st.meta ?? "" : "";
                 return (
                   <div key={st.id} className="c-step rise-sm" data-s={s}>
                     <span className="c-am">

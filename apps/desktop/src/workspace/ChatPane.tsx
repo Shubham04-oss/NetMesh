@@ -6,8 +6,9 @@ import { AssistantTurn, type TurnActions } from "./Turn";
 import banner from "../assets/oryxa/ring-banner-right-2400.webp";
 import { ArrowUp, MenuIcon, MoreIcon, PaperclipIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
 
-export function ChatPane({ conv, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, onOpenDrawer, drawer }: {
+export function ChatPane({ conv, agentName, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, onOpenDrawer, drawer }: {
   conv: Conversation | null;
+  agentName: string;
   busy: boolean;
   toolsOn: number;
   needsCount: number;
@@ -48,7 +49,7 @@ export function ChatPane({ conv, busy, toolsOn, needsCount, actionsFor, onSend, 
   };
   const n = toolsOn;
   return (
-    <main aria-label={`Chat with Atlas`} className="ws-main">
+    <main aria-label={`Chat with ${agentName}`} className="ws-main">
       <span className="stars s1" aria-hidden="true" /><span className="stars s2" aria-hidden="true" /><span className="stars s3" aria-hidden="true" />
       <div className="ws-drag" data-tauri-drag-region />
 
@@ -64,7 +65,7 @@ export function ChatPane({ conv, busy, toolsOn, needsCount, actionsFor, onSend, 
         <button type="button" className="btn-quiet ws-icon-btn ws-expand" aria-label="Expand sidebar" onClick={onExpand}><SidebarIcon /></button>
         <div className="ws-header-text" data-tauri-drag-region>
           <h1 className="trunc" title={title}>{title}</h1>
-          <span className="ws-header-sub">With Atlas · only you can see this</span>
+          <span className="ws-header-sub">With {agentName} · only you can see this</span>
         </div>
         {conv && (
           <button type="button" className="btn-quiet ws-icon-btn ws-more" aria-label="Chat options" aria-haspopup="menu" onClick={onOptions}><MoreIcon /></button>
@@ -77,7 +78,7 @@ export function ChatPane({ conv, busy, toolsOn, needsCount, actionsFor, onSend, 
             <figure className="banner" role="img" aria-label="A ringed galaxy in a dark sky" style={{ backgroundImage: `url(${banner})` }}>
               <div>
                 <h2>Good to meet you, {user.name.split(/\s+/)[0]}</h2>
-                <p>I’m Atlas. I work only for you and ask before anything leaves your workspace.</p>
+                <p>I’m {agentName}. I work only for you and ask before anything leaves your workspace.</p>
               </div>
             </figure>
             <div className="ws-suggest">
@@ -95,20 +96,20 @@ export function ChatPane({ conv, busy, toolsOn, needsCount, actionsFor, onSend, 
 
       <div className="ws-composer rise-sm" style={{ animationDelay: ".14s" }}>
         <form className="field" onSubmit={(e) => { e.preventDefault(); send(); }}>
-          <label htmlFor="ask" className="sr-only">Message Atlas</label>
-          <textarea id="ask" ref={input} rows={2} placeholder={asked ? "Reply to Atlas" : "Ask Atlas anything"} value={draft}
+          <label htmlFor="ask" className="sr-only">Message {agentName}</label>
+          <textarea id="ask" ref={input} rows={2} placeholder={asked ? `Reply to ${agentName}` : `Ask ${agentName} anything`} value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
           <div className="ws-composer-row">
             <button type="button" className="btn-quiet ws-icon-btn" aria-label="Attach a file"><PaperclipIcon /></button>
             <button type="button" className="btn-ghost ws-tools-btn" onClick={onTools}><SlidersIcon />{n === 1 ? "1 tool on" : `${n} tools on`}</button>
             <button type={busy ? "button" : "submit"} className={`${busy ? "btn-primary" : "btn-ghost"} ws-icon-btn ws-send`} style={{ width: 36, height: 36 }}
-              aria-label={busy ? "Stop Atlas" : "Send"} onClick={busy ? onStop : undefined}>
+              aria-label={busy ? `Stop ${agentName}` : "Send"} onClick={busy ? onStop : undefined}>
               <span className="c-sw" data-on={busy}><ArrowUp /><StopIcon /></span>
             </button>
           </div>
         </form>
-        <p className="ws-composer-note">Atlas asks before anything leaves your workspace.</p>
+        <p className="ws-composer-note">{agentName} asks before anything leaves your workspace.</p>
       </div>
     </main>
   );

@@ -63,6 +63,10 @@ export type AssistantMessage = {
   /** Approval UI state. */
   sending?: boolean;
   undoLeft?: number;
+  /** Label of the "worked for" chip on real agent turns. */
+  chip?: string;
+  /** The question this turn answers, kept so a real agent turn can be retried. */
+  prompt?: string;
 };
 export type Message = UserMessage | AssistantMessage;
 
@@ -74,6 +78,9 @@ export type Conversation = {
   preview: string;
   updated: string;
   messages: Message[];
+  /** Folder a local agent works in, and its session to continue. */
+  cwd?: string;
+  sessionId?: string;
 };
 
 export type Activity = { icon: "mail" | "file" | "memory" | "term"; title: string; meta: string; time: string };

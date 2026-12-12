@@ -9,6 +9,8 @@ import { ActivityPanel, type PanelTab } from "./ActivityPanel";
 import { ChatMenu, DeleteDialog, RenameBar, Toast } from "./ChatOptions";
 import { SearchDialog } from "./SearchDialog";
 import { BUSY, replyWords, type TurnActions } from "./Turn";
+import { applyAgentEvent } from "./agentTurn";
+import { askLocalAgent, localAgentsAvailable, pickFolder } from "../lib/native/agent";
 
 type Overlay = "none" | "menu" | "rename" | "delete" | "search";
 type ToastState = { text: string; undo?: () => void } | null;
@@ -28,9 +30,10 @@ export function Workspace() {
   const [toast, setToastState] = useState<ToastState>(null);
   const timers = useRef<Record<string, number[]>>({});
   const toastTimer = useRef(0);
+  const cancels = useRef<Record<string, () => void>>({});
 
   const conv = chats.find((c) => c.id === currentId) ?? null;
-  const agent = agents.find((a) => a.id === (conv?.agentId ?? "atlas")) ?? agents[0];
+  const agent = agents.find((a) => a.id === (conv?.agentId ?? (localAgentsAvailable() ? "workspace-reader" : "atlas"))) ?? agents[0];
   const pending = chats.flatMap((c) => c.messages.flatMap((m) => (m.role === "assistant" && m.phase === "approval" && m.approval ? [m.approval] : [])));
   const lastMsg = conv?.messages[conv.messages.length - 1];
   const busy = !!lastMsg && lastMsg.role === "assistant" && !!lastMsg.live && BUSY.includes(lastMsg.phase);
@@ -48,7 +51,7 @@ export function Workspace() {
     }));
   const later = (cid: string, ms: number, fn: () => void) => { (timers.current[cid] ??= []).push(window.setTimeout(fn, ms)); };
   const clear = (cid: string) => { (timers.current[cid] ?? []).forEach(clearTimeout); timers.current[cid] = []; };
-  useEffect(() => () => Object.keys(timers.current).forEach(clear), []);
+  useEffect(() => () => { Object.keys(timers.current).forEach(clear); Object.values(cancels.current).forEach((c) => c()); }, []);
 
   /** Think, run three tools, stream the answer, ask for the OK. */
   const run = (cid: string, mid: string, fromTools: boolean) => {
@@ -67,7 +70,35 @@ export function Workspace() {
     at(t += 300, { phase: "approval" });
   };
 
+  // ---- Real local agent (desktop app only): events patch the same live message the mock engine drives. ----
+  const runAgent = (cid: string, mid: string, prompt: string, cwd: string, sessionId?: string) => {
+    cancels.current[cid]?.();
+    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], error: undefined, chip: undefined, prompt });
+    cancels.current[cid] = askLocalAgent(prompt, cwd, sessionId, (e) => {
+      if (e.type === "session") setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, sessionId: e.sessionId } : c)));
+      else patch(cid, mid, (m) => applyAgentEvent(m, e));
+    });
+  };
+
+  const sendToAgent = async (text: string, intoNew: boolean) => {
+    const existing = intoNew ? null : conv;
+    const cwd = existing?.cwd ?? (await pickFolder());
+    if (!cwd) return; // picker cancelled: keep the draft unsent
+    const now = Date.now();
+    const user: Message = { id: `u${now}`, role: "user", text };
+    const reply: AssistantMessage = { id: `a${now}`, role: "assistant", phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], prompt: text };
+    const cid = existing?.id ?? `c${now}`;
+    if (existing) setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, messages: [...c.messages, user, reply] } : c)));
+    else {
+      const title = text.length > 40 ? text.slice(0, 40).trimEnd() + "…" : text;
+      setChats((cs) => [{ id: cid, title, group: "Today", agentId: "workspace-reader", preview: text, updated: "now", messages: [user, reply], cwd }, ...cs]);
+      setCurrentId(cid);
+    }
+    runAgent(cid, reply.id, text, cwd, existing?.sessionId);
+  };
+
   const send = (text: string, intoNew = false) => {
+    if (localAgentsAvailable()) return void sendToAgent(text, intoNew);
     const now = Date.now();
     const user: Message = { id: `u${now}`, role: "user", text };
     const reply: AssistantMessage = {
@@ -89,15 +120,16 @@ export function Workspace() {
   const stop = () => {
     if (!conv || !lastMsg || lastMsg.role !== "assistant") return;
     clear(conv.id);
-    patch(conv.id, lastMsg.id, (m) => (m.words ? { phase: "stopped" } : { phase: "idle", steps: undefined, live: false }));
+    cancels.current[conv.id]?.();
+    patch(conv.id, lastMsg.id, (m) => (m.words || (m.prompt && m.reply?.length) ? { phase: "stopped" } : { phase: "idle", steps: undefined, live: false }));
   };
 
   const actionsFor = (m: AssistantMessage): TurnActions => {
     const cid = conv!.id;
     return {
       toggleSteps: () => patch(cid, m.id, (x) => ({ open: !x.open })),
-      resume: () => run(cid, m.id, true),
-      retry: () => { patch(cid, m.id, { live: true }); run(cid, m.id, true); },
+      resume: () => (m.prompt && conv?.cwd ? runAgent(cid, m.id, "Continue where you left off.", conv.cwd, conv.sessionId) : run(cid, m.id, true)),
+      retry: () => (m.prompt && conv?.cwd ? runAgent(cid, m.id, m.prompt, conv.cwd, conv.sessionId) : (patch(cid, m.id, { live: true }), run(cid, m.id, true))),
       approve: () => {
         if (m.sending) return;
         patch(cid, m.id, { sending: true });
@@ -171,7 +203,7 @@ export function Workspace() {
           onClose={() => setDrawer("none")}
         />
         <ChatPane
-          conv={conv} busy={busy} toolsOn={tools.filter((t) => t.on).length} needsCount={pending.length}
+          conv={conv} agentName={agent.name} busy={busy} toolsOn={tools.filter((t) => t.on).length} needsCount={pending.length}
           actionsFor={actionsFor} onSend={send} onStop={stop} onOptions={() => setOverlay("menu")}
           onTools={() => { setTab("tools"); setDrawer("activity"); }}
           onExpand={() => setCollapsed(false)} onOpenDrawer={setDrawer} drawer={drawer}

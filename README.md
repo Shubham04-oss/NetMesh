@@ -25,6 +25,8 @@ bun run dev:desktop    # Tauri app
 bun run --cwd packages/local-agents start "What does this project do?" /path/to/folder
 ```
 
+Local agents run in a sidecar (`packages/local-agents/src/sidecar.ts`) compiled to `apps/desktop/src-tauri/binaries/oryxa-agent-<target-triple>`. `tauri dev` and `tauri build` build it first; for `cargo check` on a fresh clone run `bun run --cwd packages/local-agents build:sidecar` once. The sidecar drives the user's installed Claude Code (`claude` on PATH or its usual install folders), so users need Claude Code installed and signed in.
+
 ## Notes
 - Hono is pinned to 4.13.x until `@mastra/hono` supports Hono 5.
 - When Mastra is added, set `MASTRA_TELEMETRY_DISABLED=1` and do not run `mastra build` in `apps/api`: it overwrites `wrangler.jsonc`.

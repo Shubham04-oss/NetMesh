@@ -5,9 +5,9 @@
   "version": "0.1.0",
   "identifier": "in.oryxa.desktop",
   "build": {
-    "beforeDevCommand": "bun run dev",
+    "beforeDevCommand": "bun run --cwd ../../packages/local-agents build:sidecar && bun run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "bun run build",
+    "beforeBuildCommand": "bun run --cwd ../../packages/local-agents build:sidecar && bun run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -26,7 +26,9 @@
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": ["oryxa"]
+        "schemes": [
+          "oryxa"
+        ]
       }
     }
   },
@@ -39,6 +41,9 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
+    ],
+    "externalBin": [
+      "binaries/oryxa-agent"
     ]
   }
 }

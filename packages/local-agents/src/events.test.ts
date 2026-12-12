@@ -1,0 +1,28 @@
+import { expect, test } from "bun:test";
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { toEvents, toolLabels } from "./events";
+
+const m = (x: unknown) => x as SDKMessage;
+
+test("labels paths relative to the folder", () => {
+  expect(toolLabels("Read", { file_path: "/w/src/a.ts" }, "/w")).toEqual({ label: "Reading src/a.ts", doneLabel: "Read src/a.ts" });
+  expect(toolLabels("Grep", { pattern: "login" }, "/w").doneLabel).toBe("Searched for “login”");
+});
+
+test("maps text, tool use, tool results and results", () => {
+  expect(toEvents("1", m({ type: "system", subtype: "init", session_id: "s" }), "/w")).toEqual([{ id: "1", type: "session", sessionId: "s" }]);
+  expect(toEvents("1", m({ type: "assistant", message: { content: [
+    { type: "text", text: "Hi" }, { type: "tool_use", id: "t1", name: "Glob", input: { pattern: "*.ts" } },
+  ] } }), "/w")).toEqual([
+    { id: "1", type: "text", text: "Hi" },
+    { id: "1", type: "tool", toolId: "t1", label: "Finding files matching *.ts", doneLabel: "Found files matching *.ts" },
+  ]);
+  expect(toEvents("1", m({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", is_error: true }] } }), "/w"))
+    .toEqual([{ id: "1", type: "tool_done", toolId: "t1", ok: false }]);
+  expect(toEvents("1", m({ type: "result", subtype: "success", is_error: false, num_turns: 2, duration_ms: 900 }), "/w"))
+    .toEqual([{ id: "1", type: "done", turns: 2, ms: 900 }]);
+  expect(toEvents("1", m({ type: "result", subtype: "success", is_error: true, result: "Invalid API key" }), "/w"))
+    .toEqual([{ id: "1", type: "error", message: "Invalid API key" }]);
+  expect(toEvents("1", m({ type: "result", subtype: "error_max_turns", errors: [] }), "/w"))
+    .toEqual([{ id: "1", type: "error", message: "error_max_turns" }]);
+});
