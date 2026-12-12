@@ -78,9 +78,19 @@ fn window_material(material: tauri::State<'_, WindowMaterial>) -> &'static str {
     material.0
 }
 
-/// macOS vibrancy comes from `tauri.macos.conf.json`.
+/// The design is drawn 1:1 in CSS px, about 15% larger than native macOS text; scale the page to Mac density.
+/// Keep in sync with `MACOS_ZOOM` in src/lib/native/window.ts.
 #[cfg(target_os = "macos")]
-fn apply_window_material(_app: &tauri::App) -> &'static str {
+const MACOS_ZOOM: f64 = 0.9;
+
+/// macOS vibrancy comes from `tauri.macos.conf.json`; the zoom is set here, before the page paints.
+#[cfg(target_os = "macos")]
+fn apply_window_material(app: &tauri::App) -> &'static str {
+    if let Some(window) = app.get_webview_window("main") {
+        if let Err(err) = window.set_zoom(MACOS_ZOOM) {
+            eprintln!("failed to set webview zoom: {err}");
+        }
+    }
     "vibrancy"
 }
 

@@ -4,8 +4,13 @@
     "windows": [
       {
         "title": "Oryxa",
-        "width": 800,
-        "height": 600,
+        "width": 1280,
+        "height": 820,
+        "minWidth": 720,
+        "minHeight": 560,
+        "center": true,
+        "preventOverflow": true,
+        "theme": "Dark",
         "transparent": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,

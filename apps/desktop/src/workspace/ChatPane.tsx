@@ -6,7 +6,7 @@ import { AssistantTurn, type TurnActions } from "./Turn";
 import banner from "../assets/oryxa/ring-banner-right-2400.webp";
 import { ArrowUp, MenuIcon, MoreIcon, PaperclipIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
 
-export function ChatPane({ conv, agentName, firstName, onWorkInFolder, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, onOpenDrawer, drawer }: {
+export function ChatPane({ conv, agentName, firstName, onWorkInFolder, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
   conv: Conversation | null;
   agentName: string;
   /** Signed-in user's first name; the greeting drops it when missing. */
@@ -22,6 +22,9 @@ export function ChatPane({ conv, agentName, firstName, onWorkInFolder, busy, too
   onOptions: () => void;
   onTools: () => void;
   onExpand: () => void;
+  /** Whether the activity panel is showing, docked (wide windows) or as a drawer (medium windows). */
+  asideOpen: boolean;
+  onToggleAside: () => void;
   onOpenDrawer: (d: "chats" | "activity") => void;
   drawer: string;
 }) {
@@ -57,9 +60,9 @@ export function ChatPane({ conv, agentName, firstName, onWorkInFolder, busy, too
       <span className="stars s1" aria-hidden="true" /><span className="stars s2" aria-hidden="true" /><span className="stars s3" aria-hidden="true" />
       <div className="ws-drag" data-tauri-drag-region />
 
-      <div className="ws-bar">
+      <div className="ws-bar" data-tauri-drag-region>
         <button type="button" className="btn-quiet ws-ic" aria-label="Your chats" aria-controls="ws-chats" aria-expanded={drawer === "chats"} onClick={() => onOpenDrawer("chats")}><MenuIcon /></button>
-        <div className="ws-who"><span aria-hidden="true" className="sphere" /><span className="trunc">{title}</span></div>
+        <div className="ws-who" data-tauri-drag-region><span aria-hidden="true" className="sphere" /><span className="trunc">{title}</span></div>
         <button type="button" className="btn-quiet ws-ic" aria-label={needsCount ? `Activity, ${needsCount} needs you` : "Activity"}
           style={{ color: needsCount ? "var(--ox-needs)" : undefined }} aria-controls="ws-activity" aria-expanded={drawer === "activity"}
           onClick={() => onOpenDrawer("activity")}><PulseIcon /></button>
@@ -74,6 +77,8 @@ export function ChatPane({ conv, agentName, firstName, onWorkInFolder, busy, too
         {conv && (
           <button type="button" className="btn-quiet ws-icon-btn ws-more" aria-label="Chat options" aria-haspopup="menu" onClick={onOptions}><MoreIcon /></button>
         )}
+        <button type="button" className="btn-quiet ws-icon-btn ws-aside-toggle" aria-label={asideOpen ? "Hide activity" : "Show activity"}
+          aria-expanded={asideOpen} aria-controls="ws-activity" onClick={onToggleAside}><SidebarIcon /></button>
       </header>
 
       <div className="ws-scroll" ref={scroller}>
