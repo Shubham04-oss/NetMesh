@@ -67,6 +67,18 @@ describe("auth", () => {
     expect(JSON.stringify(await res.json())).not.toContain("db detail");
   });
 
+  it("password reset page hands the token to the app", async () => {
+    const res = await app.request("/auth/reset?token=Z1uX3_b-9", {}, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.text()).toContain('href="oryxa://auth/reset?token=Z1uX3_b-9"');
+    for (const bad of ["", "?token=", '?token=a"><script>alert(1)</script>', "?token=a%26b"]) {
+      const r = await app.request(`/auth/reset${bad}`, {}, env);
+      expect(r.status).toBe(400);
+      expect(await r.text()).not.toContain("oryxa://");
+    }
+  });
+
   it("forgot password is always ok", async () => {
     h.um.createPasswordReset.mockRejectedValue(new GenericServerException(404, "User not found", {}, "req_1"));
     const res = await post("/auth/password/forgot", { email: "nobody@b.co" });
