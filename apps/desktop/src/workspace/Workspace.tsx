@@ -17,6 +17,8 @@ import { askAtlas, toCloudMessages } from "./cloud";
 import type { AgentEvent } from "@netmesh/shared";
 
 const LOCAL = "workspace-reader";
+/** Matches Workspace.css: at this width and up the activity panel docks beside the chat; below it, it is a drawer. */
+const DOCKED_ASIDE = "(min-width: 1101px)";
 
 type Overlay = "none" | "menu" | "rename" | "delete" | "search" | "key" | "account";
 type ToastState = { text: string; undo?: () => void } | null;
@@ -32,7 +34,17 @@ export function Workspace() {
   const [tools, setTools] = useState(initialTools);
   const [overlay, setOverlay] = useState<Overlay>("none");
   const [drawer, setDrawer] = useState<"none" | "chats" | "activity">("none");
-  const [collapsed, setCollapsed] = useState(false);
+  const [navOpen, setNavOpen] = useState(true);
+  const [asideOpen, setAsideOpen] = useState(true);
+  const [asideDocked, setAsideDocked] = useState(() => matchMedia(DOCKED_ASIDE).matches);
+  // Crossing a layout breakpoint closes any drawer, so it doesn't pop open in a layout where it wasn't opened.
+  useEffect(() => {
+    const queries = [matchMedia(DOCKED_ASIDE), matchMedia("(max-width: 860px)")];
+    const onChange = () => { setAsideDocked(queries[0].matches); setDrawer("none"); };
+    queries.forEach((q) => q.addEventListener("change", onChange));
+    return () => queries.forEach((q) => q.removeEventListener("change", onChange));
+  }, []);
+  const showActivity = () => (asideDocked ? setAsideOpen(true) : setDrawer("activity"));
   const [toast, setToastState] = useState<ToastState>(null);
   const timers = useRef<Record<string, number[]>>({});
   const toastTimer = useRef(0);
@@ -221,19 +233,22 @@ export function Workspace() {
 
   const modal = overlay !== "none";
   return (
-    <div className="ws" data-drawer={drawer} data-collapsed={collapsed}>
+    <div className="ws" data-drawer={drawer} data-nav={navOpen ? "open" : "closed"} data-aside={asideOpen ? "open" : "closed"}>
       <div className="ws-panes" style={{ display: "contents" }} aria-hidden={modal || undefined} inert={modal || undefined}>
         <Sidebar
           agent={agent} chats={chats} currentId={currentId} needsYou={needsYou} userName={displayName(user)}
           onPick={pick} onNew={newChat} onSearch={() => setOverlay("search")} onAccount={() => setOverlay("account")}
-          onCollapse={() => { setCollapsed(true); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-expand")?.focus()); }}
+          onCollapse={() => { setNavOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-expand")?.focus()); }}
           onClose={() => setDrawer("none")}
         />
         <ChatPane
           conv={conv} agentName={agent.name} firstName={user?.firstName?.trim() || null} busy={busy} onWorkInFolder={localAgentsAvailable() ? workInFolder : undefined} toolsOn={tools.filter((t) => t.on).length} needsCount={pending.length}
           actionsFor={actionsFor} onSend={send} onStop={stop} onOptions={() => setOverlay("menu")}
-          onTools={() => { setTab("tools"); setDrawer("activity"); }}
-          onExpand={() => setCollapsed(false)} onOpenDrawer={setDrawer} drawer={drawer}
+          onTools={() => { setTab("tools"); showActivity(); }}
+          onExpand={() => { setNavOpen(true); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-brand .ws-icon-btn")?.focus()); }}
+          asideOpen={asideDocked ? asideOpen : drawer === "activity"}
+          onToggleAside={() => (asideDocked ? setAsideOpen((o) => !o) : setDrawer((d) => (d === "activity" ? "none" : "activity")))}
+          onOpenDrawer={setDrawer} drawer={drawer}
         />
         <ActivityPanel
           tab={tab} onTab={setTab} tools={tools} pending={pending} empty={!chats.length}

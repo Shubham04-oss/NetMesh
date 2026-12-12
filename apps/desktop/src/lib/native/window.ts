@@ -8,6 +8,9 @@ export type WindowMaterial = "vibrancy" | "mica" | "acrylic" | "none";
  */
 export const MACOS_TITLEBAR_INSET = { left: 84, top: 40 } as const;
 
+/** Webview zoom on macOS. Keep in sync with `MACOS_ZOOM` in src-tauri/src/lib.rs. */
+export const MACOS_ZOOM = 0.9;
+
 /** Native window material in effect; "none" outside Tauri or where unsupported (Linux). */
 export async function windowMaterial(): Promise<WindowMaterial> {
   if (!isTauri()) return "none";
@@ -21,9 +24,10 @@ export async function windowMaterial(): Promise<WindowMaterial> {
 export async function applyWindowMaterial(): Promise<WindowMaterial> {
   const material = await windowMaterial();
   const root = document.documentElement;
-  const inset = material === "vibrancy" ? MACOS_TITLEBAR_INSET : { left: 0, top: 0 };
+  // The inset is in points; the zoomed page measures in CSS px.
+  const mac = material === "vibrancy";
   root.dataset.material = material;
-  root.style.setProperty("--titlebar-inset-left", `${inset.left}px`);
-  root.style.setProperty("--titlebar-inset-top", `${inset.top}px`);
+  root.style.setProperty("--titlebar-inset-left", `${mac ? MACOS_TITLEBAR_INSET.left / MACOS_ZOOM : 0}px`);
+  root.style.setProperty("--titlebar-inset-top", `${mac ? MACOS_TITLEBAR_INSET.top / MACOS_ZOOM : 0}px`);
   return material;
 }
