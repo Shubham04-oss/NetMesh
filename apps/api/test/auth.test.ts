@@ -27,6 +27,8 @@ beforeEach(() => {
     authenticateWithPassword: vi.fn(),
     createPasswordReset: vi.fn(),
     getUser: vi.fn(),
+    listUsers: vi.fn(),
+    sendVerificationEmail: vi.fn(),
   };
 });
 
@@ -84,6 +86,38 @@ describe("auth", () => {
     const res = await post("/auth/password/forgot", { email: "nobody@b.co" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
+  });
+
+  it("resends the verification code to an unverified user", async () => {
+    h.um.listUsers.mockResolvedValue({ data: [{ ...workosUser, emailVerified: false }] });
+    const res = await post("/auth/email/resend", { email: "a@b.co" });
+    expect(await res.json()).toEqual({ ok: true });
+    expect(h.um.listUsers).toHaveBeenCalledWith({ email: "a@b.co" });
+    expect(h.um.sendVerificationEmail).toHaveBeenCalledWith({ userId: "user_1" });
+  });
+
+  it("resend is ok without sending for unknown or verified accounts and on WorkOS failure", async () => {
+    for (const setup of [
+      () => h.um.listUsers.mockResolvedValue({ data: [] }),
+      () => h.um.listUsers.mockResolvedValue({ data: [workosUser] }),
+      () => h.um.listUsers.mockRejectedValue(new GenericServerException(500, "down", {}, "req_1")),
+    ]) {
+      setup();
+      const res = await post("/auth/email/resend", { email: "a@b.co" });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+    }
+    expect(h.um.sendVerificationEmail).not.toHaveBeenCalled();
+    h.um.listUsers.mockResolvedValue({ data: [{ ...workosUser, emailVerified: false }] });
+    h.um.sendVerificationEmail.mockRejectedValue(new GenericServerException(429, "slow", {}, "req_1"));
+    expect(await (await post("/auth/email/resend", { email: "a@b.co" })).json()).toEqual({ ok: true });
+  });
+
+  it("resend is rate limited", async () => {
+    vi.spyOn(env.AUTH_RATE_LIMITER, "limit").mockResolvedValueOnce({ success: false });
+    const res = await post("/auth/email/resend", { email: "a@b.co" });
+    expect(res.status).toBe(429);
+    expect(h.um.listUsers).not.toHaveBeenCalled();
   });
 
   it("rejects an invalid body with 400 invalid_request", async () => {

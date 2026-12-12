@@ -7,8 +7,10 @@ import {
   MagicVerifyBody,
   OAuthExchangeBody,
   OAuthUrlBody,
+  OAuthUrlResult,
   Ok,
   RefreshBody,
+  ResendVerificationBody,
   ResetPasswordBody,
   Session,
   SignInBody,
@@ -60,9 +62,6 @@ async function call<S extends z.ZodType>(path: string, schema: S, body?: unknown
   return parsed.data;
 }
 
-// The contract has no named schema for POST /auth/oauth/url's response.
-const OAuthUrlResult = z.object({ url: z.url() });
-
 type In<S extends z.ZodType> = z.input<S>;
 
 export const authApi = {
@@ -71,6 +70,7 @@ export const authApi = {
   sendMagicCode: (b: In<typeof MagicSendBody>) => call("/auth/magic/send", Ok, b),
   verifyMagicCode: (b: In<typeof MagicVerifyBody>) => call("/auth/magic/verify", AuthResult, b),
   verifyEmail: (b: In<typeof VerifyEmailBody>) => call("/auth/email/verify", AuthResult, b),
+  resendVerification: (b: In<typeof ResendVerificationBody>) => call("/auth/email/resend", Ok, b),
   forgotPassword: (b: In<typeof ForgotPasswordBody>) => call("/auth/password/forgot", Ok, b),
   resetPassword: (b: In<typeof ResetPasswordBody>) => call("/auth/password/reset", Ok, b),
   oauthUrl: (b: In<typeof OAuthUrlBody>) => call("/auth/oauth/url", OAuthUrlResult, b),

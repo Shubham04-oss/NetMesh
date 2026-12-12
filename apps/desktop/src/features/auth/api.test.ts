@@ -43,6 +43,23 @@ describe("authApi AuthResult handling", () => {
     expect(await authApi.forgotPassword({ email: "a@b.co" }).catch((x) => x)).toMatchObject({ code: "network_error" });
   });
 
+  it("posts the email to /auth/email/resend", async () => {
+    const fetch = reply(200, { ok: true });
+    vi.stubGlobal("fetch", fetch);
+    expect(await authApi.resendVerification({ email: "ada@oryxa.in" })).toEqual({ ok: true });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://localhost:8787/auth/email/resend");
+    expect(JSON.parse(init.body as string)).toEqual({ email: "ada@oryxa.in" });
+  });
+
+  it("parses the OAuth URL and rejects a non-URL", async () => {
+    const b = { provider: "GoogleOAuth" as const, codeChallenge: "c".repeat(43), state: "s".repeat(16) };
+    vi.stubGlobal("fetch", reply(200, { url: "https://auth.example/x" }));
+    expect(await authApi.oauthUrl(b)).toEqual({ url: "https://auth.example/x" });
+    vi.stubGlobal("fetch", reply(200, { url: "nope" }));
+    expect(await authApi.oauthUrl(b).catch((x) => x)).toMatchObject({ code: "bad_response" });
+  });
+
   it("sends the bearer token on /auth/me", async () => {
     const fetch = reply(200, user);
     vi.stubGlobal("fetch", fetch);

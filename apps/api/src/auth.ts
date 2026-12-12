@@ -13,6 +13,7 @@ import {
   OAuthExchangeBody,
   OAuthUrlBody,
   RefreshBody,
+  ResendVerificationBody,
   ResetPasswordBody,
   SignInBody,
   SignOutBody,
@@ -20,6 +21,7 @@ import {
   VerifyEmailBody,
   ApiError,
   type AuthResult,
+  type OAuthUrlResult,
   type Session,
   type User,
 } from "@netmesh/shared";
@@ -147,6 +149,17 @@ export const authRoutes = new Hono<{ Bindings: Env }>()
   .post("/email/verify", rateLimit, body(VerifyEmailBody), (c) =>
     authResult(c, () => userManagement(c.env).authenticateWithEmailVerification({ ...c.req.valid("json"), ...clientMeta(c) })),
   )
+  .post("/email/resend", rateLimit, body(ResendVerificationBody), async (c) => {
+    // Always ok: no account enumeration. The pending token is not checkable, so the email is the key.
+    const um = userManagement(c.env);
+    await um
+      .listUsers({ email: c.req.valid("json").email })
+      .then(async ({ data: [u] }) => {
+        if (u && !u.emailVerified) await um.sendVerificationEmail({ userId: u.id });
+      })
+      .catch((e) => console.error("sendVerificationEmail", e));
+    return ok(c);
+  })
   .post("/password/forgot", rateLimit, body(ForgotPasswordBody), async (c) => {
     // Always ok: no account enumeration.
     await userManagement(c.env).createPasswordReset({ email: c.req.valid("json").email }).catch((e) => console.error("createPasswordReset", e));
@@ -170,7 +183,7 @@ export const authRoutes = new Hono<{ Bindings: Env }>()
       codeChallenge: b.codeChallenge,
       codeChallengeMethod: "S256",
     });
-    return c.json({ url }, 200);
+    return c.json<OAuthUrlResult, 200>({ url }, 200);
   })
   .post("/oauth/exchange", rateLimit, body(OAuthExchangeBody), (c) =>
     authResult(c, () => userManagement(c.env).authenticateWithCode({ ...c.req.valid("json"), ...clientMeta(c) })),
