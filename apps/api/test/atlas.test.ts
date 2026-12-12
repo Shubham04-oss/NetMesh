@@ -87,5 +87,6 @@ describe("atlas", () => {
     expect(await res.json()).toEqual({ error: { code: "rate_limited", message: "You’ve used all 2 of today’s Atlas messages. The limit resets at midnight UTC." } });
     expect(stream).toHaveBeenCalledTimes(2);
     expect((await chat(hi, true, "day_b", capped)).status).toBe(200);
+    expect((await chat(hi, true, "day_c", { ...env, ATLAS_DAILY_LIMIT: "oops" })).status).toBe(429); // a broken setting blocks
   });
 });

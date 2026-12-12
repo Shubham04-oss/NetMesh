@@ -9,7 +9,7 @@ export class UserStore extends DurableObject<Env> {
     const day = new Date().toISOString().slice(0, 10);
     const saved = await this.ctx.storage.get<{ day: string; used: number }>("atlas");
     const used = saved?.day === day ? saved.used : 0;
-    if (used >= limit) return false;
+    if (!(used < limit)) return false; // also blocks when the limit is not a number, so a broken setting cannot switch the cap off
     await this.ctx.storage.put("atlas", { day, used: used + 1 });
     return true;
   }
