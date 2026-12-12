@@ -16,13 +16,20 @@ async function ask({ id, prompt, cwd, sessionId, apiKey }: Extract<AgentRequest,
   running.set(id, abortController);
   try {
     const turn = workspaceAgent(prompt, cwd, {
-      abortController,
       resume: sessionId,
       pathToClaudeCodeExecutable: claude,
       // Claude Code prefers ANTHROPIC_API_KEY over its own sign-in, so a saved key is what gets billed.
       ...(apiKey ? { env: { ...process.env, ANTHROPIC_API_KEY: apiKey } } : {}),
     });
-    for await (const msg of turn) for (const e of toEvents(id, msg, cwd, !!apiKey)) emit(e);
+    // Not passed to the SDK: its own abort only ends Claude Code's stdin and kills it ~2 s later, and in that gap it kept
+    // calling tools. interrupt() stops the turn at once; close() then ends the process (SIGTERM, then SIGKILL).
+    abortController.signal.addEventListener("abort", () => {
+      void Promise.race([turn.interrupt(), Bun.sleep(2000)]).catch(() => {}).finally(() => turn.close());
+    }, { once: true });
+    for await (const msg of turn) {
+      if (abortController.signal.aborted) continue; // the app already showed the stop
+      for (const e of toEvents(id, msg, cwd, !!apiKey)) emit(e);
+    }
   } catch (err) {
     if (!abortController.signal.aborted) emit({ id, type: "error", message: err instanceof Error ? err.message : String(err) });
   } finally {
