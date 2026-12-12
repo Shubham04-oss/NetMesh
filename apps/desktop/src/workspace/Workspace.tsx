@@ -15,6 +15,8 @@ import { askLocalAgent, localAgentStatus, localAgentsAvailable, pickFolder } fro
 import { openExternal } from "../lib/native/auth";
 import { folderName, loadSettings, saveSettings, type Settings } from "../lib/settings";
 import { SetupCard, type Blocker } from "./Setup";
+import { ModelPicker } from "./ModelPicker";
+import type { Effort } from "@netmesh/shared";
 import { useAuth } from "../features/auth";
 import { askAtlas, toCloudMessages } from "./cloud";
 import type { AgentEvent } from "@netmesh/shared";
@@ -115,10 +117,10 @@ export function Workspace() {
   };
 
   // ---- Real local agent (desktop app only): events patch the same live message the mock engine drives. ----
-  const runAgent = (cid: string, mid: string, prompt: string, cwd: string, sessionId?: string) => {
+  const runAgent = (cid: string, mid: string, prompt: string, cwd: string, opts: { sessionId?: string; model?: string; effort?: Effort }) => {
     cancels.current[cid]?.();
-    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], error: undefined, chip: undefined, prompt });
-    cancels.current[cid] = askLocalAgent(prompt, cwd, sessionId, (e) => {
+    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined, prompt });
+    cancels.current[cid] = askLocalAgent(prompt, cwd, opts, (e) => {
       if (e.type === "session") setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, sessionId: e.sessionId } : c)));
       else patch(cid, mid, (m) => applyAgentEvent(m, e));
     });
@@ -126,7 +128,7 @@ export function Workspace() {
 
   const runAtlas = async (cid: string, mid: string, history: Message[]) => {
     cancels.current[cid]?.();
-    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], error: undefined, chip: undefined });
+    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined });
     const token = await getAccessToken();
     const onEvent = (e: AgentEvent) => patch(cid, mid, (m) => applyAgentEvent(m, e));
     if (!token) return onEvent({ id: mid, type: "error", message: "Your session ended. Sign in again." });
@@ -148,6 +150,14 @@ export function Workspace() {
     return { cid, mid: reply.id, history: [...(target?.messages ?? []), user] };
   };
 
+  // Model and effort: a chat keeps what was picked in it; otherwise the last pick is the default.
+  const models = status && "models" in status ? status.models ?? [] : [];
+  const choiceFor = (c: Conversation | null) => ({ model: c?.model ?? settings.model, effort: c?.model ? c.effort : settings.effort });
+  const pickModel = (model: string, effort: Effort | undefined) => {
+    updateSettings({ model, effort });
+    if (conv) setChats((cs) => cs.map((c) => (c.id === conv.id ? { ...c, model, effort } : c)));
+  };
+
   /** Asks for a folder and makes it the default for new chats. */
   const chooseDefaultFolder = async () => {
     const dir = await pickFolder();
@@ -162,7 +172,7 @@ export function Workspace() {
       const cwd = target?.cwd ?? settings.folder ?? (await chooseDefaultFolder());
       if (!cwd) return; // picker cancelled: keep the draft unsent
       const { cid, mid } = addTurn(text, target, LOCAL, cwd);
-      runAgent(cid, mid, text, cwd, target?.sessionId);
+      runAgent(cid, mid, text, cwd, { sessionId: target?.sessionId, ...choiceFor(target) });
     } else {
       const { cid, mid, history } = addTurn(text, target, "atlas");
       void runAtlas(cid, mid, history);
@@ -192,7 +202,7 @@ export function Workspace() {
   /** Re-runs a real agent turn in place. */
   const again = (m: AssistantMessage, prompt: string) => {
     if (!conv) return;
-    if (conv.agentId === LOCAL && conv.cwd) return runAgent(conv.id, m.id, prompt, conv.cwd, conv.sessionId);
+    if (conv.agentId === LOCAL && conv.cwd) return runAgent(conv.id, m.id, prompt, conv.cwd, { sessionId: conv.sessionId, ...choiceFor(conv) });
     void runAtlas(conv.id, m.id, conv.messages.slice(0, conv.messages.findIndex((x) => x.id === m.id)));
   };
 
@@ -277,7 +287,8 @@ export function Workspace() {
         />
         <ChatPane
           conv={conv} agentName={agent.name} firstName={user?.firstName?.trim() || null} busy={busy}
-          folder={folder} onChangeFolder={localAgentsAvailable() ? changeFolder : undefined} blocked={!!blocker && blocker !== "error"}
+          folder={folder} onChangeFolder={localAgentsAvailable() ? changeFolder : undefined}
+          picker={agentId === LOCAL && models.length > 0 && <ModelPicker models={models} {...choiceFor(conv)} onChange={pickModel} />} blocked={!!blocker && blocker !== "error"}
           setup={(blocker ?? (localAgentsAvailable() && !folder ? "folder" : null)) && (
             <SetupCard blocker={blocker ?? "folder"} agentName={agent.name} error={status && "error" in status ? status.error : undefined}
               onInstall={() => void openExternal("https://claude.com/claude-code")} onUseKey={() => setOverlay("key")}

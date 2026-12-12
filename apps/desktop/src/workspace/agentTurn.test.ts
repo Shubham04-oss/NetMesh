@@ -26,4 +26,13 @@ describe("agent turn", () => {
     expect(applyAgentEvent(base, { id: "x", type: "tool_done", toolId: "nope", ok: true })).toEqual({});
     expect(applyAgentEvent(base, { id: "x", type: "error", message: "No key" })).toMatchObject({ phase: "error", error: { body: "No key" } });
   });
+
+  it("builds the reply from streamed pieces, a new paragraph after each tool call", () => {
+    let m = step(base, { id: "x", type: "delta", text: "Look" });
+    m = step(m, { id: "x", type: "delta", text: "ing now" });
+    expect(m.reply).toEqual([{ text: "Looking now" }]);
+    m = step(m, { id: "x", type: "tool", toolId: "t1", label: "Reading a", doneLabel: "Read a" });
+    m = step(m, { id: "x", type: "delta", text: "Found it:\n- one" });
+    expect(m).toMatchObject({ phase: "streaming", reply: [{ text: "Looking now" }, { text: "Found it:" }, { text: "one", bullet: true }] });
+  });
 });

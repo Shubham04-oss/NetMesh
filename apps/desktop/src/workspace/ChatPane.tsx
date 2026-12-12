@@ -7,7 +7,7 @@ import banner from "../assets/oryxa/ring-banner-right-2400.webp";
 import { ArrowUp, FolderIcon, MenuIcon, MoreIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
 import { folderName } from "../lib/settings";
 
-export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, setup, blocked, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
+export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, picker, setup, blocked, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
   conv: Conversation | null;
   agentName: string;
   /** Signed-in user's first name; the greeting drops it when missing. */
@@ -16,6 +16,8 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, s
   folder: string | null;
   /** Desktop only: point this chat (or new chats) at another folder. */
   onChangeFolder?: () => void;
+  /** Model and effort control for the composer. */
+  picker?: ReactNode;
   /** Shown in place of the suggestions until the agent can answer. */
   setup?: ReactNode;
   /** Claude Code can't answer yet (not installed, signed out): sending waits for setup. */
@@ -125,6 +127,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, s
                 <FolderIcon /><span>{folder ? folderName(folder) : "Choose folder"}</span>
               </button>
             )}
+            {picker}
             <button type="button" className="btn-ghost ws-tools-btn" onClick={onTools}><SlidersIcon />{n === 1 ? "1 tool on" : `${n} tools on`}</button>
             <button type={busy ? "button" : "submit"} className={`${busy ? "btn-primary" : "btn-ghost"} ws-icon-btn ws-send`} style={{ width: 36, height: 36 }}
               aria-label={busy ? `Stop ${agentName}` : "Send"} aria-disabled={!busy && blocked} onClick={busy ? onStop : undefined}>
