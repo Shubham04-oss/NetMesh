@@ -6,9 +6,11 @@ import { AssistantTurn, type TurnActions } from "./Turn";
 import banner from "../assets/oryxa/ring-banner-right-2400.webp";
 import { ArrowUp, MenuIcon, MoreIcon, PaperclipIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
 
-export function ChatPane({ conv, agentName, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, onOpenDrawer, drawer }: {
+export function ChatPane({ conv, agentName, onWorkInFolder, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, onOpenDrawer, drawer }: {
   conv: Conversation | null;
   agentName: string;
+  /** Desktop only: choose a folder for the local agent. */
+  onWorkInFolder?: () => void;
   busy: boolean;
   toolsOn: number;
   needsCount: number;
@@ -101,7 +103,7 @@ export function ChatPane({ conv, agentName, busy, toolsOn, needsCount, actionsFo
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
           <div className="ws-composer-row">
-            <button type="button" className="btn-quiet ws-icon-btn" aria-label="Attach a file"><PaperclipIcon /></button>
+            {onWorkInFolder && <button type="button" className="btn-quiet ws-icon-btn" aria-label="Work in a folder" title="Work in a folder (local agent)" onClick={onWorkInFolder}><PaperclipIcon /></button>}
             <button type="button" className="btn-ghost ws-tools-btn" onClick={onTools}><SlidersIcon />{n === 1 ? "1 tool on" : `${n} tools on`}</button>
             <button type={busy ? "button" : "submit"} className={`${busy ? "btn-primary" : "btn-ghost"} ws-icon-btn ws-send`} style={{ width: 36, height: 36 }}
               aria-label={busy ? `Stop ${agentName}` : "Send"} onClick={busy ? onStop : undefined}>

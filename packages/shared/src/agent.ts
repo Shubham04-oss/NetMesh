@@ -13,3 +13,6 @@ export type AgentEvent =
   | { id: string; type: "text"; text: string }
   | { id: string; type: "done"; turns: number; ms: number }
   | { id: string; type: "error"; message: string };
+
+/** POST /agents/atlas/chat body. The reply streams back as AgentEvent lines (application/x-ndjson). */
+export type CloudChatRequest = { id: string; messages: { role: "user" | "assistant"; content: string }[] };

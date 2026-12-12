@@ -1,7 +1,7 @@
 // The Oryxa workspace: sidebar, chat, activity. State lives here; panes are presentational.
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./Workspace.css";
-import type { AssistantMessage, Conversation, Message, StepStatus } from "./mock";
+import type { AssistantMessage, Conversation, Message } from "./mock";
 import { agents, conversations, scriptedTurn, tools as initialTools } from "./mock";
 import { Sidebar } from "./Sidebar";
 import { ChatPane } from "./ChatPane";
@@ -11,12 +11,16 @@ import { SearchDialog } from "./SearchDialog";
 import { BUSY, replyWords, type TurnActions } from "./Turn";
 import { applyAgentEvent } from "./agentTurn";
 import { askLocalAgent, localAgentsAvailable, pickFolder } from "../lib/native/agent";
+import { useAuth } from "../features/auth";
+import { askAtlas, toCloudMessages } from "./cloud";
+import type { AgentEvent } from "@netmesh/shared";
+
+const LOCAL = "workspace-reader";
 
 type Overlay = "none" | "menu" | "rename" | "delete" | "search";
 type ToastState = { text: string; undo?: () => void } | null;
 type Patch = Partial<AssistantMessage> | ((m: AssistantMessage) => Partial<AssistantMessage>);
 
-const WAIT: StepStatus[] = ["wait", "wait", "wait"];
 const needsYou = (c: Conversation) => c.messages.some((m) => m.role === "assistant" && m.phase === "approval" && !!m.approval);
 
 export function Workspace() {
@@ -31,9 +35,11 @@ export function Workspace() {
   const timers = useRef<Record<string, number[]>>({});
   const toastTimer = useRef(0);
   const cancels = useRef<Record<string, () => void>>({});
+  const [newChatFolder, setNewChatFolder] = useState<string | null>(null);
+  const { getAccessToken } = useAuth();
 
   const conv = chats.find((c) => c.id === currentId) ?? null;
-  const agent = agents.find((a) => a.id === (conv?.agentId ?? (localAgentsAvailable() ? "workspace-reader" : "atlas"))) ?? agents[0];
+  const agent = agents.find((a) => a.id === (conv?.agentId ?? (newChatFolder ? LOCAL : "atlas"))) ?? agents[0];
   const pending = chats.flatMap((c) => c.messages.flatMap((m) => (m.role === "assistant" && m.phase === "approval" && m.approval ? [m.approval] : [])));
   const lastMsg = conv?.messages[conv.messages.length - 1];
   const busy = !!lastMsg && lastMsg.role === "assistant" && !!lastMsg.live && BUSY.includes(lastMsg.phase);
@@ -80,41 +86,52 @@ export function Workspace() {
     });
   };
 
-  const sendToAgent = async (text: string, intoNew: boolean) => {
-    const existing = intoNew ? null : conv;
-    const cwd = existing?.cwd ?? (await pickFolder());
-    if (!cwd) return; // picker cancelled: keep the draft unsent
+  const runAtlas = async (cid: string, mid: string, history: Message[]) => {
+    cancels.current[cid]?.();
+    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], error: undefined, chip: undefined });
+    const token = await getAccessToken();
+    const onEvent = (e: AgentEvent) => patch(cid, mid, (m) => applyAgentEvent(m, e));
+    if (!token) return onEvent({ id: mid, type: "error", message: "Your session ended. Sign in again." });
+    cancels.current[cid] = askAtlas(toCloudMessages(history), token, onEvent);
+  };
+
+  /** Adds the user's message and an empty live reply, in this chat or a new one. */
+  const addTurn = (text: string, target: Conversation | null, agentId: string, cwd?: string) => {
     const now = Date.now();
     const user: Message = { id: `u${now}`, role: "user", text };
     const reply: AssistantMessage = { id: `a${now}`, role: "assistant", phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], prompt: text };
-    const cid = existing?.id ?? `c${now}`;
-    if (existing) setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, messages: [...c.messages, user, reply] } : c)));
+    const cid = target?.id ?? `c${now}`;
+    if (target) setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, messages: [...c.messages, user, reply] } : c)));
     else {
       const title = text.length > 40 ? text.slice(0, 40).trimEnd() + "…" : text;
-      setChats((cs) => [{ id: cid, title, group: "Today", agentId: "workspace-reader", preview: text, updated: "now", messages: [user, reply], cwd }, ...cs]);
+      setChats((cs) => [{ id: cid, title, group: "Today", agentId, preview: text, updated: "now", messages: [user, reply], cwd }, ...cs]);
       setCurrentId(cid);
     }
-    runAgent(cid, reply.id, text, cwd, existing?.sessionId);
+    return { cid, mid: reply.id, history: [...(target?.messages ?? []), user] };
   };
 
-  const send = (text: string, intoNew = false) => {
-    if (localAgentsAvailable()) return void sendToAgent(text, intoNew);
-    const now = Date.now();
-    const user: Message = { id: `u${now}`, role: "user", text };
-    const reply: AssistantMessage = {
-      id: `a${now}`, role: "assistant", phase: "thinking", live: true, steps: scriptedTurn.steps, stepStatus: WAIT,
-      term: 0, words: 0, open: true, reply: scriptedTurn.reply, approval: { ...scriptedTurn.approval, id: `ap${now}` },
-    };
-    let cid = currentId;
-    if (!conv || intoNew) {
-      cid = `c${now}`;
-      const title = text.length > 40 ? text.slice(0, 40).trimEnd() + "…" : text;
-      setChats((cs) => [{ id: cid!, title, group: "Today", agentId: "atlas", preview: text, updated: "now", messages: [user, reply] }, ...cs]);
-      setCurrentId(cid);
+  // Chats in a folder go to the local agent; everything else goes to Atlas in the cloud.
+  const send = async (text: string, intoNew = false) => {
+    const target = intoNew ? null : conv;
+    if (target ? target.agentId === LOCAL : !!newChatFolder) {
+      const cwd = target?.cwd ?? newChatFolder ?? (await pickFolder());
+      if (!cwd) return; // picker cancelled: keep the draft unsent
+      const { cid, mid } = addTurn(text, target, LOCAL, cwd);
+      setNewChatFolder(null);
+      runAgent(cid, mid, text, cwd, target?.sessionId);
     } else {
-      setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, messages: [...c.messages, user, reply] } : c)));
+      const { cid, mid, history } = addTurn(text, target, "atlas");
+      void runAtlas(cid, mid, history);
     }
-    run(cid!, reply.id, false);
+  };
+
+  /** Points this chat (or the next new one) at a folder, handing it to the local agent. */
+  const workInFolder = async () => {
+    const dir = await pickFolder();
+    if (!dir) return;
+    if (conv) setChats((cs) => cs.map((c) => (c.id === conv.id ? { ...c, agentId: LOCAL, cwd: dir, sessionId: undefined } : c)));
+    else setNewChatFolder(dir);
+    showToast(`Workspace reader will work in ${dir}`);
   };
 
   const stop = () => {
@@ -124,12 +141,19 @@ export function Workspace() {
     patch(conv.id, lastMsg.id, (m) => (m.words || (m.prompt && m.reply?.length) ? { phase: "stopped" } : { phase: "idle", steps: undefined, live: false }));
   };
 
+  /** Re-runs a real agent turn in place. */
+  const again = (m: AssistantMessage, prompt: string) => {
+    if (!conv) return;
+    if (conv.agentId === LOCAL && conv.cwd) return runAgent(conv.id, m.id, prompt, conv.cwd, conv.sessionId);
+    void runAtlas(conv.id, m.id, conv.messages.slice(0, conv.messages.findIndex((x) => x.id === m.id)));
+  };
+
   const actionsFor = (m: AssistantMessage): TurnActions => {
     const cid = conv!.id;
     return {
       toggleSteps: () => patch(cid, m.id, (x) => ({ open: !x.open })),
-      resume: () => (m.prompt && conv?.cwd ? runAgent(cid, m.id, "Continue where you left off.", conv.cwd, conv.sessionId) : run(cid, m.id, true)),
-      retry: () => (m.prompt && conv?.cwd ? runAgent(cid, m.id, m.prompt, conv.cwd, conv.sessionId) : (patch(cid, m.id, { live: true }), run(cid, m.id, true))),
+      resume: () => (m.prompt ? again(m, "Continue where you left off.") : run(cid, m.id, true)),
+      retry: () => (m.prompt ? again(m, m.prompt) : (patch(cid, m.id, { live: true }), run(cid, m.id, true))),
       approve: () => {
         if (m.sending) return;
         patch(cid, m.id, { sending: true });
@@ -203,7 +227,7 @@ export function Workspace() {
           onClose={() => setDrawer("none")}
         />
         <ChatPane
-          conv={conv} agentName={agent.name} busy={busy} toolsOn={tools.filter((t) => t.on).length} needsCount={pending.length}
+          conv={conv} agentName={agent.name} busy={busy} onWorkInFolder={localAgentsAvailable() ? workInFolder : undefined} toolsOn={tools.filter((t) => t.on).length} needsCount={pending.length}
           actionsFor={actionsFor} onSend={send} onStop={stop} onOptions={() => setOverlay("menu")}
           onTools={() => { setTab("tools"); setDrawer("activity"); }}
           onExpand={() => setCollapsed(false)} onOpenDrawer={setDrawer} drawer={drawer}

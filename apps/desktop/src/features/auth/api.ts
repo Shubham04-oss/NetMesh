@@ -18,7 +18,7 @@ import {
   VerifyEmailBody,
 } from "@netmesh/shared";
 
-const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8787";
+export const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8787";
 
 export class AuthError extends Error {
   constructor(
