@@ -1,23 +1,59 @@
-import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
+import { realpathSync } from "node:fs";
+import { query, type CanUseTool, type HookCallback, type Options } from "@anthropic-ai/claude-agent-sdk";
+import { AGENT_TOOLS, checkToolCall } from "./confine";
+
+/** The only options a caller may set. Everything else is fixed so the lock-down can't be overridden. */
+export type WorkspaceExtra = Pick<Options, "abortController" | "resume" | "pathToClaudeCodeExecutable">;
+
+/** Options for the workspace agent: read-only, confined to `cwd`, none of the user's Claude Code setup. */
+export function workspaceOptions(cwd: string, extra: WorkspaceExtra = {}): Options {
+  const root = realpathSync(cwd); // throws if the folder doesn't exist
+  const deny = (reason: string) => ({ behavior: "deny" as const, message: reason });
+  // Runs for every tool call, including ones Claude Code would auto-approve without asking canUseTool.
+  const guard: HookCallback = async (input) => {
+    if (input.hook_event_name !== "PreToolUse") return {};
+    let reason: string | null;
+    try {
+      reason = checkToolCall(root, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>);
+    } catch {
+      reason = "Denied: the path couldn't be checked.";
+    }
+    return reason
+      ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }
+      : {};
+  };
+  // Second layer for anything that reaches a permission prompt.
+  const canUseTool: CanUseTool = async (tool, input) => {
+    const reason = checkToolCall(root, tool, input);
+    return reason ? deny(reason) : { behavior: "allow" };
+  };
+  return {
+    abortController: extra.abortController,
+    resume: extra.resume,
+    pathToClaudeCodeExecutable: extra.pathToClaudeCodeExecutable,
+    cwd,
+    systemPrompt: {
+      type: "preset",
+      preset: "claude_code",
+      append:
+        "You are Oryxa's workspace agent. Explore and explain; never modify files. You can only read inside the current folder. " +
+        "Your reply is shown as plain text: write short paragraphs and '- ' bullets only, with no Markdown tables, headings, bold or code fences.",
+    },
+    tools: [...AGENT_TOOLS], // the whole built-in tool set: no Bash, Agent, Skill, ToolSearch, ...
+    settingSources: [], // no user/project/local settings, so no user plugins, hooks, permission rules or CLAUDE.md
+    mcpServers: {},
+    strictMcpConfig: true, // ignore every MCP config not passed above (.mcp.json, user settings, plugins)
+    plugins: [],
+    skills: [],
+    agents: {},
+    hooks: { PreToolUse: [{ hooks: [guard] }] },
+    canUseTool,
+    permissionMode: "default",
+    maxTurns: 20,
+  };
+}
 
 // First local agent: answers questions about a folder on the user's machine. Read-only.
-export function workspaceAgent(prompt: string, cwd: string, extra: Options = {}) {
-  return query({
-    prompt,
-    options: {
-      cwd,
-      systemPrompt: {
-        type: "preset",
-        preset: "claude_code",
-        append:
-          "You are Oryxa's workspace agent. Explore and explain; never modify files. " +
-          "Your reply is shown as plain text: write short paragraphs and '- ' bullets only, with no Markdown tables, headings, bold or code fences.",
-      },
-      allowedTools: ["Read", "Glob", "Grep"],
-      disallowedTools: ["Write", "Edit", "Bash", "NotebookEdit"],
-      permissionMode: "default",
-      maxTurns: 20,
-      ...extra,
-    },
-  });
+export function workspaceAgent(prompt: string, cwd: string, extra: WorkspaceExtra = {}) {
+  return query({ prompt, options: workspaceOptions(cwd, extra) });
 }
