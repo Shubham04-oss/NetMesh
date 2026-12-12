@@ -13,13 +13,15 @@ beforeAll(async () => {
   key = pair.privateKey;
   h.jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: "k1", alg: "RS256" }] });
 });
-const token = () => new SignJWT({ sid: "s1" }).setProtectedHeader({ alg: "RS256", kid: "k1" }).setSubject("user_1").setExpirationTime("5m").sign(key);
-const chat = async (body: unknown, auth = true) =>
+const token = (sub: string) => new SignJWT({ sid: "s1" }).setProtectedHeader({ alg: "RS256", kid: "k1" }).setSubject(sub).setExpirationTime("5m").sign(key);
+const chat = async (body: unknown, auth = true, sub = "user_1", e: Env = env) =>
   app.request("/agents/atlas/chat", {
     method: "POST",
-    headers: { "content-type": "application/json", ...(auth ? { authorization: `Bearer ${await token()}` } : {}) },
+    headers: { "content-type": "application/json", ...(auth ? { authorization: `Bearer ${await token(sub)}` } : {}) },
     body: JSON.stringify(body),
-  }, env);
+  }, e);
+const hi = { id: "x", messages: [{ role: "user", content: "hi" }] };
+const reply = () => vi.spyOn(atlas, "stream").mockImplementation(async () => ({ fullStream: (async function* () { yield* chunks; })() }) as never);
 
 const chunks = [
   { type: "text-delta", payload: { text: "Let me " } },
@@ -61,5 +63,29 @@ describe("atlas", () => {
     vi.spyOn(atlas, "stream").mockRejectedValue(new Error("401 from provider"));
     const events = (await (await chat({ id: "x", messages: [{ role: "user", content: "hi" }] })).text()).trim().split("\n").map((l) => JSON.parse(l));
     expect(events).toEqual([{ id: "x", type: "error", message: "Atlas ran into a problem. Try again." }]);
+  });
+
+  it("rate-limits each user on their own", async () => {
+    const stream = reply();
+    stream.mockClear();
+    for (let i = 0; i < 10; i++) expect((await chat(hi, true, "rate_a")).status).toBe(200);
+    const res = await chat(hi, true, "rate_a");
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: { code: "rate_limited", message: expect.stringContaining("too quickly") } });
+    expect(stream).toHaveBeenCalledTimes(10);
+    expect((await chat(hi, true, "rate_b")).status).toBe(200);
+  });
+
+  it("caps each user's messages per day", async () => {
+    const stream = reply();
+    stream.mockClear();
+    const capped = { ...env, ATLAS_DAILY_LIMIT: "2" };
+    expect((await chat({ id: "x", messages: [] }, true, "day_a", capped)).status).toBe(400); // not counted
+    for (let i = 0; i < 2; i++) expect((await chat(hi, true, "day_a", capped)).status).toBe(200);
+    const res = await chat(hi, true, "day_a", capped);
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: { code: "rate_limited", message: "You’ve used all 2 of today’s Atlas messages. The limit resets at midnight UTC." } });
+    expect(stream).toHaveBeenCalledTimes(2);
+    expect((await chat(hi, true, "day_b", capped)).status).toBe(200);
   });
 });
