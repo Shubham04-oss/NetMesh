@@ -79,10 +79,11 @@ export function Workspace() {
   const pending = chats.flatMap((c) => c.messages.flatMap((m) => (m.role === "assistant" && m.phase === "approval" && m.approval ? [m.approval] : [])));
   const lastMsg = conv?.messages[conv.messages.length - 1];
   const busy = !!lastMsg && lastMsg.role === "assistant" && !!lastMsg.live && BUSY.includes(lastMsg.phase);
-  const agent = agentId === LOCAL
-    ? { ...agents.find((a) => a.id === LOCAL)!, name: settings.agentName?.trim() || "Atlas",
-        status: busy && folder ? `Reading ${folderName(folder)}` : blocker ? "Needs setup" : "Ready when you are" }
-    : agents.find((a) => a.id === agentId) ?? agents[0];
+  const agent = {
+    ...(agents.find((a) => a.id === agentId) ?? agents[0]),
+    ...(agentId === LOCAL ? { name: settings.agentName?.trim() || "Atlas" } : {}),
+    status: busy ? (folder ? `Reading ${folderName(folder)}` : "Working…") : blocker ? "Needs setup" : "Ready when you are",
+  };
 
   const showToast = useCallback((text: string, undo?: () => void) => {
     setToastState({ text, undo });
