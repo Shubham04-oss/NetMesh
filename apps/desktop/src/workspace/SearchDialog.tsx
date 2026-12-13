@@ -1,17 +1,78 @@
-// ⌘K search over chats and files (Search.dc.html).
+// ⌘K search over chats and files, with "Ask {name}" last (UI plan, section 3).
 import { useEffect, useRef, useState } from "react";
+import "./Search.css";
 import type { Conversation } from "./mock";
+import { ago } from "./activity";
+import { folderName } from "../lib/settings";
+import { COMMANDS, isMac, type Action, type Actions, type CommandId } from "../lib/commands";
 import { BubbleIcon, ClearIcon, DocIcon, SearchThin } from "./icons";
 
-type Row = { kind: "chat" | "file" | "ask"; id: string; title: string; sub: string; meta: string };
+export type SearchFile = { path: string; label: string; chat: string; at: number };
+type Row = { kind: "chat" | "file" | "command"; id: string; title: string; sub: string; meta: string };
+type SearchCommand = { id: CommandId; label: string; shortcut?: string };
+type Group = { label: string; rows: Row[]; loading?: boolean };
 const SCOPES = ["all", "chats", "files"] as const;
 type Scope = (typeof SCOPES)[number];
+/** Most rows a group shows under All; a single scope shows every match. */
+const ALL_LIMIT = 6;
 
-export function SearchDialog({ chats, files, agentName, onOpenChat, onOpenFile, onAsk, onClose }: {
+const MAC_KEYS: Record<string, string> = { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Cmd: "⌘", CmdOrCtrl: "⌘", Backspace: "⌫" };
+/** A Tauri accelerator as the menu bar shows it: "Alt+CmdOrCtrl+0" is "⌥⌘0" on a Mac, "Alt+Ctrl+0" elsewhere. */
+export function shortcutHint(accel: string, mac = isMac) {
+  const parts = accel.split("+");
+  const key = parts.pop()!;
+  if (!mac) return [...parts.map((m) => (m === "CmdOrCtrl" ? "Ctrl" : m)), key].join("+");
+  const order = ["Ctrl", "Alt", "Shift", "Cmd", "CmdOrCtrl"]; // Apple's order: ⌃⌥⇧⌘
+  return parts.sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((m) => MAC_KEYS[m]).join("") + (MAC_KEYS[key] ?? key.toUpperCase());
+}
+
+/** Commands that apply now, from the menu bar's list. Search itself is left out: it's already open. */
+export const enabledCommands = (actions: Actions, labels: Partial<Record<CommandId, string>>): SearchCommand[] =>
+  (Object.keys(COMMANDS) as CommandId[]).filter((id) => id !== "search" && actions[id])
+    .map((id) => ({ id, label: labels[id] ?? COMMANDS[id].label, shortcut: COMMANDS[id].shortcut }));
+
+/** The groups to show, in order. Matches titles and first prompts of chats, file paths and command names; no full-text search. */
+export function searchGroups(q: string, scope: Scope, chats: Conversation[], files: SearchFile[], loading: boolean, commands: SearchCommand[] = [], now = Date.now()) {
+  const needle = q.trim().toLowerCase();
+  const hit = (...texts: string[]) => texts.some((t) => t.toLowerCase().includes(needle));
+  const cap = <T,>(xs: T[]) => (scope === "all" ? xs.slice(0, ALL_LIMIT) : xs);
+  const groups: Group[] = [];
+  if (scope !== "files") {
+    const rows = (needle ? cap(chats.filter((c) => hit(c.title, c.preview))) : chats.slice(0, 5))
+      .map((c): Row => ({ kind: "chat", id: c.id, title: c.title, sub: c.preview, meta: c.updated }));
+    if (rows.length || loading) groups.push({ label: needle ? "Chats" : "Recent", rows, loading });
+  }
+  // Under All the files wait for a query; Recent is chats only.
+  if (scope === "files" || (scope === "all" && needle)) {
+    const rows = cap(files.filter((f) => hit(f.label))).map((f): Row => {
+      const dir = f.path.length > f.label.length ? f.path.slice(0, -f.label.length - 1) : "";
+      const when = ago(f.at, now);
+      return { kind: "file", id: f.path, title: f.label, sub: `${dir ? `${folderName(dir)} · ` : ""}read ${when === "now" ? "just now" : `${when} ago`}`, meta: "" };
+    });
+    if (rows.length) groups.push({ label: "Files", rows });
+  }
+  if (scope === "all" && needle) {
+    const rows = commands.filter((c) => hit(c.label))
+      .map((c): Row => ({ kind: "command", id: c.id, title: c.label, sub: "", meta: c.shortcut ? shortcutHint(c.shortcut) : "" }));
+    if (rows.length) groups.push({ label: "Commands", rows });
+  }
+  return { groups, none: !!needle && !groups.length };
+}
+
+export function SearchDialog({ chats, files, loading, agentName, folder, blocked, actions, labels, onOpenChat, onOpenFile, onAsk, onClose }: {
   chats: Conversation[];
-  /** Files the agent read: absolute path, path shown, and the chat it was read in. */
-  files: { path: string; label: string; chat: string }[];
+  /** Files the agent read: absolute path, path inside its folder, its chat and when. */
+  files: SearchFile[];
+  /** Saved chats are still loading. */
+  loading: boolean;
   agentName: string;
+  /** Where Ask starts its chat: a folder, null when one will be asked for, undefined when there's no folder (cloud). */
+  folder: string | null | undefined;
+  /** Claude Code isn't set up, so Ask can't run. */
+  blocked: boolean;
+  /** The menu bar's commands and their current labels (lib/commands). */
+  actions: Actions;
+  labels: Partial<Record<CommandId, string>>;
   onOpenChat: (id: string) => void;
   onOpenFile: (path: string) => void;
   onAsk: (q: string) => void;
@@ -23,26 +84,24 @@ export function SearchDialog({ chats, files, agentName, onOpenChat, onOpenFile, 
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { input.current?.focus(); }, []);
 
-  const needle = q.trim().toLowerCase();
-  const hit = (t: string, sub: string) => !needle || t.toLowerCase().includes(needle) || sub.toLowerCase().includes(needle);
-  const chatRows: Row[] = scope === "files" ? [] : chats.filter((c) => hit(c.title, c.preview)).slice(0, needle ? 6 : 5)
-    .map((c) => ({ kind: "chat", id: c.id, title: c.title, sub: c.preview, meta: c.updated }));
-  const fileRows: Row[] = scope === "chats" || (!needle && scope === "all") ? [] : files.filter((f) => hit(f.label, f.chat))
-    .map((f) => ({ kind: "file", id: f.path, title: f.label, sub: f.chat, meta: "" }));
-  const flat: Row[] = [...chatRows, ...fileRows, ...(needle ? [{ kind: "ask", id: "ask", title: q.trim(), sub: "", meta: "" } as Row] : [])];
-  const act = Math.min(active, Math.max(0, flat.length - 1));
-  const none = !!needle && !chatRows.length && !fileRows.length;
+  const query = q.trim();
+  const { groups, none } = searchGroups(q, scope, chats, files, loading, enabledCommands(actions, labels));
+  const rows = groups.flatMap((g) => g.rows);
+  const count = rows.length + (query ? 1 : 0); // the Ask row is last
+  const act = Math.min(active, Math.max(0, count - 1));
+  useEffect(() => { document.getElementById(`sp-${act}`)?.scrollIntoView({ block: "nearest" }); }, [act]);
 
-  // Where the highlight sits: 4px list padding, 32px per group header, 52px per row, 44px for the empty note.
-  let y = 4;
-  const tops: number[] = [];
-  const place = (rows: Row[]) => { if (rows.length) y += 32; rows.forEach(() => { tops.push(y); y += 52; }); };
-  place(chatRows);
-  place(fileRows);
-  if (none) y += 44;
-  tops.push(y);
+  const ask = () => { if (!blocked) onAsk(query); };
+  const open = (i: number) => {
+    const r = rows[i];
+    if (!r) return ask();
+    if (r.kind === "chat") onOpenChat(r.id);
+    else if (r.kind === "file") onOpenFile(r.id);
+    else { onClose(); (actions[r.id as CommandId] as Action)(); } // close first, so a command that opens a sheet wins
+  };
+  const reset = (next = "") => { setQ(next); setActive(0); };
 
-  const open = (r: Row) => (r.kind === "chat" ? onOpenChat(r.id) : r.kind === "file" ? onOpenFile(r.id) : onAsk(r.title));
+  const needle = query.toLowerCase();
   const cut = (t: string) => {
     const i = needle ? t.toLowerCase().indexOf(needle) : -1;
     return i < 0 ? [t, "", ""] : [t.slice(0, i), t.slice(i, i + needle.length), t.slice(i + needle.length)];
@@ -50,17 +109,17 @@ export function SearchDialog({ chats, files, agentName, onOpenChat, onOpenFile, 
   const option = (r: Row, i: number) => {
     const [a, m, b] = cut(r.title);
     return (
-      <div key={r.id} id={`sp-${i}`} className="sp-opt" role="option" aria-selected={i === act} onClick={() => open(r)}
-        onMouseMove={() => i !== act && setActive(i)} style={{ animationDelay: `${Math.min(i, 6) * 20}ms` }}>
-        <span className="sp-ic">{r.kind === "chat" ? <BubbleIcon /> : <DocIcon />}</span>
-        <span className="sp-t"><span>{a}{m && <mark>{m}</mark>}{b}</span><span>{r.sub}</span></span>
+      <div key={r.id} id={`sp-${i}`} className="sp-opt" data-kind={r.kind} role="option" aria-selected={i === act} onClick={() => open(i)}
+        onMouseMove={() => i !== act && setActive(i)}>
+        <span className="sp-ic" aria-hidden="true">{r.kind === "chat" ? <BubbleIcon /> : r.kind === "file" ? <DocIcon /> : "⌘"}</span>
+        <span className="sp-t"><span>{a}{m && <mark>{m}</mark>}{b}</span>{r.sub && <span>{r.sub}</span>}</span>
         <span className="sp-meta">{r.meta}</span>
       </div>
     );
   };
 
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return q ? (setQ(""), setActive(0)) : onClose(); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return q ? reset() : onClose(); }
     if (e.key === "Tab" && e.target === input.current) {
       e.preventDefault();
       setScope(SCOPES[(SCOPES.indexOf(scope) + (e.shiftKey ? 2 : 1)) % 3]);
@@ -68,12 +127,15 @@ export function SearchDialog({ chats, files, agentName, onOpenChat, onOpenFile, 
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      if (flat.length) setActive((act + (e.key === "ArrowDown" ? 1 : -1) + flat.length) % flat.length);
+      if (count) setActive((act + (e.key === "ArrowDown" ? 1 : -1) + count) % count);
       return;
     }
-    if (e.key === "Enter" && flat[act]) { e.preventDefault(); open(flat[act]); }
+    if (e.key === "Enter" && count) { e.preventDefault(); open(act); }
   };
 
+  const askSub = blocked ? "Finish setting up Claude Code first"
+    : folder === null ? "Starts a new chat and asks for a folder"
+    : folder ? `Starts a new chat in ${folderName(folder)}` : "Starts a new chat";
   let i = 0;
   return (
     <div className="ov" onKeyDown={onKey}>
@@ -82,44 +144,33 @@ export function SearchDialog({ chats, files, agentName, onOpenChat, onOpenFile, 
         <div className="sp-in">
           <SearchThin />
           <input ref={input} type="text" role="combobox" aria-expanded="true" aria-controls="sp-list" aria-autocomplete="list"
-            aria-activedescendant={flat.length ? `sp-${act}` : undefined} placeholder="Search chats and files" value={q}
-            onChange={(e) => { setQ(e.target.value); setActive(0); }} autoComplete="off" spellCheck={false} aria-label="Search chats and files" />
+            aria-activedescendant={count ? `sp-${act}` : undefined} placeholder="Search chats and files" value={q}
+            onChange={(e) => reset(e.target.value)} autoComplete="off" spellCheck={false} aria-label="Search chats and files" />
           <button type="button" className="sp-clear" data-on={!!q} aria-label="Clear search" tabIndex={q ? 0 : -1}
-            onClick={() => { setQ(""); setActive(0); input.current?.focus(); }}><ClearIcon /></button>
+            onClick={() => { reset(); input.current?.focus(); }}><ClearIcon /></button>
           <span className="ov-kbd" aria-hidden="true">esc</span>
         </div>
         <div className="sp-seg" role="tablist" aria-label="Search in">
-          <i className="sp-slab" aria-hidden="true" style={{ transform: `translateX(${SCOPES.indexOf(scope) * 76}px)` }} />
           {SCOPES.map((s) => (
             <button key={s} type="button" role="tab" aria-selected={scope === s} tabIndex={scope === s ? 0 : -1}
               onClick={() => { setScope(s); setActive(0); }}>{s[0].toUpperCase() + s.slice(1)}</button>
           ))}
         </div>
         <div className="sp-list" id="sp-list" role="listbox" aria-label="Results">
-          <i className="sp-hl" aria-hidden="true" style={{ transform: `translateY(${tops[act] ?? 4}px)`, opacity: flat.length ? 1 : 0 }} />
-          {chatRows.length > 0 && (
-            <div role="group" aria-label={needle ? "Chats" : "Recent"}>
-              <div className="sp-h" aria-hidden="true">{needle ? "Chats" : "Recent"}</div>
-              {chatRows.map((r) => option(r, i++))}
+          {groups.map((g) => (
+            <div key={g.label} role="group" aria-label={g.label}>
+              <div className="sp-h" aria-hidden="true">{g.label}</div>
+              {g.rows.map((r) => option(r, i++))}
+              {g.loading && <p className="sp-note" role="status">Loading chats…</p>}
             </div>
-          )}
-          {fileRows.length > 0 && (
-            <div role="group" aria-label="Files">
-              <div className="sp-h" aria-hidden="true">Files</div>
-              {fileRows.map((r) => option(r, i++))}
-            </div>
-          )}
-          {none && (
-            <p className="sp-none" role="status">
-              Nothing in {{ all: "your chats or files", chats: "your chats", files: "your files" }[scope]} matches “{q.trim()}”.
-            </p>
-          )}
-          {needle && (
-            <div className="sp-opt" role="option" id={`sp-${flat.length - 1}`} aria-selected={act === flat.length - 1}
-              onClick={() => onAsk(q.trim())} onMouseMove={() => act !== flat.length - 1 && setActive(flat.length - 1)}>
+          ))}
+          {none && <p className="sp-note" role="status">Nothing matches “{query}”.</p>}
+          {query && (
+            <div className="sp-opt" role="option" id={`sp-${count - 1}`} aria-selected={act === count - 1} aria-disabled={blocked || undefined}
+              onClick={ask} onMouseMove={() => act !== count - 1 && setActive(count - 1)}>
               <span className="sp-ic"><span className="sphere" aria-hidden="true" /></span>
-              <span className="sp-t"><span>Ask {agentName}: “{q.trim()}”</span><span>Starts a new chat with this</span></span>
-              <span className="sp-meta">↵</span>
+              <span className="sp-t"><span>Ask {agentName}: “{query}”</span><span>{askSub}</span></span>
+              {!blocked && <span className="sp-meta">↵</span>}
             </div>
           )}
         </div>
