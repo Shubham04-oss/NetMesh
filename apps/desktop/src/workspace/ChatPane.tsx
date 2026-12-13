@@ -5,8 +5,7 @@ import { suggestions } from "./mock";
 import { AssistantTurn, type TurnActions } from "./Turn";
 import { ContextMeter } from "./ContextMeter";
 import { FollowUps } from "./FollowUps";
-import banner from "../assets/oryxa/ring-banner-right-2400.webp";
-import { ArrowUp, FolderIcon, MenuIcon, MoreIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
+import { ArrowUp, FolderIcon, MoreIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
 import { folderName } from "../lib/settings";
 import { copyText, selectionIn, showContextMenu } from "../lib/native/menu";
 import { COMMANDS } from "../lib/commands";
@@ -28,6 +27,10 @@ function replyMenu(m: AssistantMessage, e: React.MouseEvent<HTMLElement>, branch
   ]);
 }
 
+const greeting = (h = new Date().getHours()) => (h < 5 || h >= 17 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon");
+/** Only a message sent a moment ago rises; reopening a chat shows it still (ids are `u${Date.now()}`, see addTurn). */
+const sentJustNow = (id: string) => id.startsWith("u") && Date.now() - Number(id.slice(1)) < 1000;
+
 export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, picker, setup, hint, blocked, busy, toolsOn, actionsFor, onSend, onStop, onOptions, onTools, nav, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
   conv: Conversation | null;
   agentName: string;
@@ -39,7 +42,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
   onChangeFolder?: () => void;
   /** Model and effort control for the composer. */
   picker?: ReactNode;
-  /** Shown in place of the suggestions until the agent can answer. */
+  /** Shown alone in place of the greeting until the agent can answer. */
   setup?: ReactNode;
   /** One line above the composer, e.g. the Claude plan limit. */
   hint?: ReactNode;
@@ -94,11 +97,10 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
   const n = toolsOn;
   return (
     <main aria-label={`Chat with ${agentName}`} className="ws-main">
-      <span className="stars s1" aria-hidden="true" /><span className="stars s2" aria-hidden="true" /><span className="stars s3" aria-hidden="true" />
       <div className="ws-drag" data-tauri-drag-region />
 
       <div className="ws-bar" data-tauri-drag-region>
-        <button type="button" className="btn-quiet ws-ic" aria-label="Your chats" aria-controls="ws-chats" aria-expanded={drawer === "chats"} onClick={() => onOpenDrawer("chats")}><MenuIcon /></button>
+        <button type="button" className="btn-quiet ws-ic" aria-label="Your chats" aria-controls="ws-chats" aria-expanded={drawer === "chats"} onClick={() => onOpenDrawer("chats")}><SidebarIcon /></button>
         <div className="ws-who" data-tauri-drag-region><span aria-hidden="true" className="sphere" /><span className="trunc">{title}</span></div>
         <button type="button" className="btn-quiet ws-ic" aria-label="Activity" aria-controls="ws-activity" aria-expanded={drawer === "activity"}
           onClick={() => onOpenDrawer("activity")}><PulseIcon /></button>
@@ -108,7 +110,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
         {nav}
         <div className="ws-header-text" data-tauri-drag-region>
           <h1 className="trunc" title={title}>{title}</h1>
-          <span className="ws-header-sub" title={folder ?? undefined}>{folder ? `${agentName} · ${folderName(folder)}` : `With ${agentName}`} · only you can see this</span>
+          <span className="ws-header-sub" title={folder ?? undefined}>{folder ? `${agentName} · ${folderName(folder)}` : `With ${agentName}`}</span>
           {conv?.branchedFrom && <span className="ws-header-sub trunc">Branched from “{conv.branchedFrom}”</span>}
         </div>
         {conv && (
@@ -120,23 +122,21 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
 
       <div className="ws-scroll" ref={scroller}>
         {!conv ? (
-          <div className="ws-hello rise" style={{ animationDelay: ".06s" }}>
-            <figure className="banner" role="img" aria-label="A ringed galaxy in a dark sky" style={{ backgroundImage: `url(${banner})` }}>
-              <div>
-                <h2>Good to meet you{firstName ? `, ${firstName}` : ""}</h2>
-                <p>I’m {agentName}. I read the folder you choose and answer questions about it. I can’t change your files.</p>
-              </div>
-            </figure>
+          <div className="ws-hello fade">
             {setup ?? (
-              <div className="ws-suggest">
-                {suggestions.map((s) => <button key={s} type="button" className="btn-ghost pill-md" onClick={() => send(s)}>{s}</button>)}
-              </div>
+              <>
+                <h2>{greeting()}{firstName ? `, ${firstName}` : ""}</h2>
+                <p>{agentName} reads {folder ? folderName(folder) : "the folder you choose"} and can’t change your files.</p>
+                <div className="ws-suggest">
+                  {suggestions.map((s) => <button key={s} type="button" className="btn-quiet" onClick={() => send(s)}>{s}</button>)}
+                </div>
+              </>
             )}
           </div>
         ) : (
-          <div className="ws-thread rise" style={{ animationDelay: ".06s" }} key={conv.id}>
+          <div className="ws-thread" key={conv.id}>
             {conv.messages.map((m) => m.role === "user"
-              ? <p key={m.id} className={`msg-user${m.id.startsWith("u") ? " rise-sm" : ""}`}>{m.text}</p>
+              ? <p key={m.id} className={`msg-user${sentJustNow(m.id) ? " rise-sm" : ""}`}>{m.text}</p>
               : (
                 <div key={m.id} style={{ display: "contents" }} onContextMenu={(e) => replyMenu(m, e, actionsFor(m).branch)}>
                   <AssistantTurn m={m} act={actionsFor(m)} agentName={agentName} />
@@ -170,7 +170,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
             </button>
           </div>
         </form>
-        <p className="ws-composer-note">{blocked ? "Finish setting up Claude Code to send messages." : `${agentName} reads only the folder you choose and can’t change your files.`}</p>
+        {blocked && <p className="ws-composer-note">Finish setting up Claude Code to send messages.</p>}
       </div>
     </main>
   );
