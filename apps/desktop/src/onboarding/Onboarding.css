@@ -1,0 +1,112 @@
+/* Onboarding (ui plan §2), from Onboarding.dc.html. Sizes are CSS px; the macOS webview zoom (0.9) turns them into points. */
+.ob {
+  position: relative; height: 100vh; display: flex; overflow: hidden;
+  background: #000; color: var(--ox-ink); font-family: var(--ox-font-ui); font-size: var(--ox-text); line-height: 1.45;
+  cursor: default; user-select: none; -webkit-user-select: none;
+}
+.ob * { box-sizing: border-box; }
+.ob button:not(:disabled):active { scale: none; }
+.ob[data-leaving] { animation: ob-out .2s ease-out forwards; pointer-events: none; }
+@keyframes ob-out { to { opacity: 0; } }
+/* The workspace's arrival after Start. */
+.ob-arrive { height: 100%; animation: ob-fade .3s ease-out both; }
+@keyframes ob-fade { from { opacity: 0; } }
+.ob-drag { position: absolute; top: 0; left: 0; right: 0; z-index: 2; height: var(--titlebar-inset-top, 0px); }
+
+/* Left column: wordmark on top, the 400px form centred. */
+.ob-side { position: relative; z-index: 1; width: 640px; max-width: 100%; min-height: 100vh; padding: 32px 56px 28px; display: flex; flex-direction: column; gap: 32px; }
+.ob-glow { position: absolute; left: -60px; right: -60px; top: -180px; height: 360px; background: radial-gradient(50% 50% at 50% 50%, #ffffff0e 0%, #ffffff04 45%, #ffffff00 72%); pointer-events: none; }
+.ob-brand { position: relative; display: flex; align-items: center; gap: 10px; height: 28px; width: fit-content; font-family: var(--ox-font); font-size: 18px; font-weight: 700; letter-spacing: -0.03em; }
+.ob-main { position: relative; width: 400px; max-width: 100%; margin: auto; display: flex; flex-direction: column; gap: 28px; }
+.ob-top { display: flex; align-items: center; justify-content: space-between; height: 24px; }
+.ob-prog { display: flex; gap: 4px; }
+.ob-prog i { width: 20px; height: 3px; border-radius: 2px; background: #ffffff1f; transition: background-color .25s ease; }
+.ob-prog i[data-on] { background: var(--ox-ink); }
+.ob-back { height: 24px; padding: 0 4px; margin-right: -4px; border-radius: 5px; display: flex; align-items: center; gap: 6px; background: transparent; color: var(--ox-ink-quiet); font-size: var(--ox-text); }
+.ob-back:hover { color: var(--ox-ink); }
+
+/* One step at a time: it slides 12px from the side it comes from and fades in. */
+.ob-step { min-height: 300px; display: flex; flex-direction: column; gap: 18px; animation: ob-in .25s var(--ease) both; }
+@keyframes ob-in { from { opacity: 0; translate: var(--from, 12px) 0; } }
+.ob-step h1 { margin: 0; font-family: var(--ox-font); font-size: 32px; font-weight: 500; letter-spacing: -0.035em; line-height: 1.1; color: var(--ox-ink-strong); overflow-wrap: anywhere; }
+.ob-lead { margin: -6px 0 6px; font-size: 15px; line-height: 1.5; color: var(--ox-ink-quiet); }
+.ob-field { display: flex; flex-direction: column; gap: 8px; }
+.ob-label { font-size: var(--ox-text-sm); font-weight: 500; color: var(--ox-ink-quiet); }
+.ob .st-input { max-width: none; }
+.ob-muted { color: var(--ox-ink-muted); }
+.ob-selectable { user-select: text; -webkit-user-select: text; }
+
+.ob-status { min-height: var(--ox-row); margin: 0; display: flex; align-items: center; gap: 10px; color: var(--ox-ink); overflow-wrap: anywhere; }
+.ob-status .spin { flex-shrink: 0; color: var(--ox-ink-quiet); }
+.ob-check { flex-shrink: 0; color: var(--ox-ok); }
+
+.ob-folder { display: flex; align-items: center; gap: 12px; min-height: var(--ox-row); }
+.ob-folder-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.ob-folder-text .ob-muted { font-size: var(--ox-text-sm); white-space: nowrap; overflow: hidden; }
+
+.ob-btn {
+  height: var(--ox-row); padding: 0 12px; flex-shrink: 0; border-radius: var(--ox-radius);
+  background: #ffffff12; box-shadow: inset 0 0 0 .5px #ffffff1c; color: var(--ox-ink); font-weight: 500;
+}
+.ob-btn:hover { background: #ffffff1a; }
+.ob-primary {
+  margin-top: 4px; height: var(--ox-row); width: 100%; border-radius: var(--ox-radius);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: linear-gradient(180deg, #fff, #e4e4e7); color: #000; font-weight: 600; box-shadow: 0 1px 0 #fff inset;
+}
+.ob-quiet { background: transparent; color: var(--ox-ink-quiet); font-weight: 500; box-shadow: inset 0 0 0 .5px #ffffff1c; }
+.ob-quiet:hover { background: #ffffff0a; color: var(--ox-ink); }
+
+/* The space scene, right of the form. */
+.ob-scene { position: absolute; top: 0; bottom: 0; right: 0; width: calc(100% - 460px); overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 34%); mask-image: linear-gradient(90deg, transparent 0%, #000 34%); animation: ob-fade .7s ease both; }
+.ob-scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #0000 55%, #000000cc 100%); pointer-events: none; }
+.ob-sky { position: absolute; inset: 0; background: radial-gradient(70% 60% at 50% 55%, #100d1f 0%, #06050b 55%, #000 100%); }
+.ob-os1, .ob-os2, .ob-os3 { position: absolute; inset: -12%; transition: scale 1.6s cubic-bezier(.65, 0, .25, 1); }
+.ob-scene[data-step="0"] :is(.ob-os1, .ob-os2, .ob-os3) { scale: 1.22; }
+.ob-scene[data-step="1"] :is(.ob-os1, .ob-os2, .ob-os3) { scale: 1.08; }
+.ob-os1 { background-image: radial-gradient(1px 1px at 23px 41px, #ffffffd9, #0000), radial-gradient(1px 1px at 131px 97px, #ffffff8c, #0000), radial-gradient(1px 1px at 77px 163px, #ffffffb3, #0000), radial-gradient(1px 1px at 191px 19px, #ffffff73, #0000), radial-gradient(.8px .8px at 211px 131px, #ffffff66, #0000), radial-gradient(.8px .8px at 5px 211px, #ffffff59, #0000); background-size: 233px 233px; opacity: .55; }
+.ob-os2 { background-image: radial-gradient(1.2px 1.2px at 61px 211px, #dfe4ffcc, #0000), radial-gradient(1px 1px at 289px 73px, #ffffff99, #0000), radial-gradient(1px 1px at 337px 281px, #ffffff80, #0000), radial-gradient(.8px .8px at 149px 331px, #ffffff73, #0000); background-size: 389px 389px; opacity: .6; }
+.ob-os3 { background-image: radial-gradient(1.6px 1.6px at 120px 90px, #ffffff, #0000), radial-gradient(1.4px 1.4px at 410px 330px, #e6ebff, #0000), radial-gradient(1.5px 1.5px at 260px 470px, #ffe6d6, #0000); background-size: 523px 523px; animation: ob-twinkle 3.6s ease-in-out infinite alternate; }
+@keyframes ob-twinkle { to { opacity: .3; } }
+
+.ob-stage, .ob-labels { position: absolute; left: calc(50% - 490px); top: calc(50% - 450px); width: 980px; height: 900px; }
+.ob-stage { transform-origin: 0 0; transition: transform 1.6s cubic-bezier(.65, 0, .25, 1); }
+.ob-lines { position: absolute; left: 0; top: 0; overflow: visible; }
+.ob-orbit { fill: none; stroke: #fff; stroke-opacity: .14; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity .4s ease; }
+.ob-scene[data-step="2"] .ob-orbit { opacity: 1; transition: opacity .7s ease .9s; }
+
+.ob-planet { position: absolute; left: 280px; top: 440px; width: 240px; height: 240px; }
+.ob-ball { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; box-shadow: 0 0 70px -8px #8f7fe070, inset 0 0 0 1px #d8d0ff1f; }
+.ob-bands { position: absolute; inset: -20% -60%; rotate: -14deg; background: radial-gradient(ellipse 26px 10px at 22% 58%, #f3d2b4a6, #0000), radial-gradient(ellipse 40px 6px at 70% 39%, #ffffff21, #0000), radial-gradient(ellipse 20px 7px at 48% 71%, #1b163499, #0000), radial-gradient(ellipse 30px 5px at 88% 49%, #cbbcff26, #0000), linear-gradient(180deg, #1b1634 0%, #2a2250 9%, #45387c 15%, #2c2455 20%, #6b57a9 26%, #3a2f6b 31%, #9b80c6 36%, #4a3c80 41%, #d9a47c 47%, #8d6ba9 51%, #3b3170 58%, #604d99 64%, #2c2453 71%, #7b65b5 77%, #2a2250 85%, #1b1634 100%); background-size: 320px 100%, 320px 100%, 320px 100%, 320px 100%, 100% 100%; animation: ob-drift 48s linear infinite; }
+@keyframes ob-drift { to { background-position: 320px 0, 320px 0, 320px 0, 320px 0, 0 0; } }
+.ob-lit { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 30% 26%, #ffffff38 0%, #0000 38%), radial-gradient(circle at 32% 30%, #0000 46%, #000000e8 88%); }
+.ob-ring { position: absolute; left: 50%; top: 50%; width: 440px; height: 112px; margin: -56px 0 0 -220px; border-radius: 50%; rotate: -14deg; background: radial-gradient(closest-side, #0000 64%, #e8cfb033 66%, #e8cfb05c 70%, #cbbcff2e 76%, #e8cfb040 81%, #0000 84%); }
+.ob-ring-b { clip-path: inset(0 0 50% 0); }
+.ob-ring-f { clip-path: inset(50% 0 0 0); }
+
+/* The agent's moon, in its avatar colour with a glow. */
+.ob-moon { position: absolute; width: 40px; height: 40px; }
+.ob-mball { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background-color: var(--mc); box-shadow: 0 0 14px -2px var(--glow); transition: background-color .6s ease, box-shadow .6s ease; animation: ob-rise 1.1s cubic-bezier(.16, 1, .3, 1) .5s both; }
+@keyframes ob-rise { from { opacity: 0; scale: .86; filter: blur(1.5px); } }
+.ob-mtex { position: absolute; top: 0; left: 0; width: 80px; height: 40px; background: radial-gradient(circle at 30% 38%, #00000038 0 3px, #0000 3.6px), radial-gradient(circle at 72% 64%, #0000002e 0 5px, #0000 5.6px), radial-gradient(circle at 56% 18%, #00000026 0 2px, #0000 2.5px), radial-gradient(circle at 14% 76%, #00000024 0 4px, #0000 4.6px), radial-gradient(ellipse 13px 8px at 58% 46%, #0000001f, #0000), radial-gradient(circle at 88% 30%, #ffffff1a 0 1.5px, #0000 2px); background-size: 40px 40px; animation: ob-roll 40s linear infinite; }
+@keyframes ob-roll { to { translate: -40px 0; } }
+.ob-mlit { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 30% 26%, #ffffffb8 0%, #ffffff2e 24%, #0000 46%), radial-gradient(circle at 12% 94%, #9d8fe066, #0000 42%), radial-gradient(circle at 32% 30%, #0000 50%, #000000d9 90%); }
+
+.ob-nm { position: absolute; translate: -50% 0; white-space: nowrap; font-size: var(--ox-text-sm); letter-spacing: .01em; color: var(--ox-ink); transition: left 1.6s cubic-bezier(.65, 0, .25, 1), top 1.6s cubic-bezier(.65, 0, .25, 1); }
+.ob-you { color: var(--ox-ink-quiet); }
+.ob-moon-l { animation: ob-fade .6s ease 1.2s both; }
+
+/* 1100px and below: no scene, the form centred in the window. */
+@media (max-width: 1100px) {
+  .ob-scene { display: none; }
+  .ob-side { width: 100%; }
+}
+
+/* Reduce Motion: fades only, and the scene holds still. */
+@media (prefers-reduced-motion: reduce) {
+  .ob-step { animation: ob-fade .15s ease-out both; }
+  .ob[data-leaving] { animation-duration: .15s; }
+  .ob-arrive { animation-duration: .15s; }
+  .ob-stage, .ob-nm, .ob-os1, .ob-os2, .ob-os3 { transition: none; }
+  .ob-bands, .ob-mtex, .ob-os3, .ob-mball, .ob-moon-l { animation: none; }
+}
