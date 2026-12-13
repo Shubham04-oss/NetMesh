@@ -12,7 +12,7 @@ export type Command = {
   textFieldWins?: boolean;
 };
 
-export type CommandId = "settings" | "newChat" | "chooseFolder" | "search" | "toggleSidebar" | "toggleActivity" | "stop" | "rename" | "archive" | "delete" | "undo";
+export type CommandId = "settings" | "newChat" | "chooseFolder" | "search" | "toggleSidebar" | "toggleActivity" | "stop" | "rename" | "archive" | "delete" | "undo" | "branch";
 
 export const COMMANDS: Record<CommandId, Command> = {
   settings: { label: "Settings…", shortcut: "CmdOrCtrl+," },
@@ -27,6 +27,8 @@ export const COMMANDS: Record<CommandId, Command> = {
   delete: { label: "Delete…", shortcut: "CmdOrCtrl+Backspace", textFieldWins: true },
   /** Takes back an archive while its toast shows. Not a menu bar item: Edit › Undo stays the text fields' own. */
   undo: { label: "Undo", shortcut: "CmdOrCtrl+Z", textFieldWins: true },
+  /** On a reply's right-click menu and action row only. */
+  branch: { label: "New Chat from Here" },
 };
 
 /** What a command does right now; missing means it doesn't apply (its menu item is disabled). */

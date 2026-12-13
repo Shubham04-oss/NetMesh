@@ -15,6 +15,7 @@ const out = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
 const tool = (n) => out({ type: "assistant", session_id: "${SID}", parent_tool_use_id: null, uuid: "u" + n,
   message: { role: "assistant", content: [{ type: "tool_use", id: "t" + n, name: "Read", input: { file_path: process.cwd() + "/f" + n } }] } });
 log("pid " + process.pid);
+log("argv " + process.argv.slice(2).join(" "));
 process.on("SIGTERM", () => { log("SIGTERM"); process.exit(0); });
 let buf = "";
 process.stdin.on("data", (c) => {
@@ -165,7 +166,7 @@ test("lists, loads, renames, archives, unarchives and deletes saved chats", asyn
     { id: "h1", type: "tool", toolId: "t1", label: "Reading a.md", doneLabel: "Read a.md", path: "/w/a.md" },
     { id: "h1", type: "tool_done", toolId: "t1", ok: true },
     { id: "h1", type: "text", text: "A readme." },
-  ] }] });
+  ], messageId: `${A}-3` }] }); // the reply's saved id, so a chat loaded from history can be branched
 
   expect(await ask(t, { type: "rename", id: "r1", sessionId: A, title: "Readme" })).toEqual({ id: "r1", type: "ok" });
   expect(await ask(t, { type: "sessions", id: "l2" })).toMatchObject({ sessions: [{ sessionId: A, title: "Readme" }] });
@@ -185,7 +186,7 @@ test("after a finished turn, reports how full the context is and the suggested n
   await until(() => events.some((e) => e.type === "suggestions"));
   expect(events.filter((e) => e.type !== "session")).toEqual([
     { id: "a1", type: "text", text: "Port 8080." },
-    { id: "a1", type: "done", turns: 1, ms: 5 },
+    { id: "a1", type: "done", turns: 1, ms: 5, messageId: "u6" },
     { id: "a1", type: "context", used: 42000, max: 100000 },
     { id: "a1", type: "suggestions", items: ["Which file sets the port?"] },
   ]);
@@ -206,4 +207,16 @@ test("passes rate limit changes during an ask on as limit events", async () => {
   await until(() => events.some((e) => e.type === "tool"));
   expect(events.find((e) => e.type === "limit"))
     .toEqual({ id: "a1", type: "limit", status: "allowed_warning", window: "five_hour", used: 85, resetsAt: 1797179400000 });
+}, 15_000);
+
+test("a branch resumes the saved chat as a new session, cut at the reply, and is tagged oryxa", async () => {
+  const t = start({ FAKE_DONE: "1" });
+  const A = "44444444-4444-4444-8444-444444444444";
+  t.send({ type: "ask", id: "b1", prompt: "and then?", cwd: t.dir, fork: { sessionId: A, at: "r7" } });
+  await until(() => t.events.some((e) => e.type === "done"));
+  const argv = /argv (.*)/.exec(t.fakeLog())?.[1] ?? "";
+  expect(argv).toMatch(new RegExp(`--resume[ =]${A}`));
+  expect(argv).toContain("--fork-session");
+  expect(argv).toMatch(/--resume-session-at[ =]r7/);
+  await until(() => readFileSync(join(t.config, "projects", "-w", `${SID}.jsonl`), "utf8").includes("oryxa"));
 }, 15_000);

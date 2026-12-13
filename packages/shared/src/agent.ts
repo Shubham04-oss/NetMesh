@@ -8,7 +8,11 @@
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 export type AgentRequest =
-  | { type: "ask"; id: string; prompt: string; cwd: string; sessionId?: string; apiKey?: string; model?: string; effort?: Effort }
+  | {
+      type: "ask"; id: string; prompt: string; cwd: string; sessionId?: string; apiKey?: string; model?: string; effort?: Effort;
+      /** Start a new chat from saved chat `sessionId`, keeping its messages up to and including the reply `at` (a "done" event's `messageId`). */
+      fork?: { sessionId: string; at: string };
+    }
   | { type: "cancel"; id: string }
   /** Is Claude Code installed and signed in? Answered by one "status" event; sends nothing to the model. */
   | { type: "status"; id: string; apiKey?: string }
@@ -25,7 +29,7 @@ export type AgentRequest =
 /** One saved chat. `updated`: last change, in ms since the epoch. */
 export type SessionSummary = { sessionId: string; title: string; updated: number; cwd?: string };
 /** One question and the events that answered it, as they were saved. */
-export type HistoryTurn = { prompt: string; events: AgentEvent[] };
+export type HistoryTurn = { prompt: string; events: AgentEvent[]; /** The reply's id, as "done" gives it. */ messageId?: string };
 
 /** Sidecar -> app. Every event carries the `id` of the request it belongs to. */
 export type AgentEvent =
@@ -37,7 +41,8 @@ export type AgentEvent =
   | { id: string; type: "text"; text: string }
   /** The next piece of reply text, as the model writes it. */
   | { id: string; type: "delta"; text: string }
-  | { id: string; type: "done"; turns: number; ms: number }
+  /** `messageId`: the finished reply's id, for starting a new chat from it (`fork`). */
+  | { id: string; type: "done"; turns: number; ms: number; messageId?: string }
   | { id: string; type: "error"; message: string }
   | { id: string; type: "sessions"; sessions: SessionSummary[] }
   | { id: string; type: "history"; turns: HistoryTurn[] }

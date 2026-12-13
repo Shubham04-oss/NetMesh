@@ -82,13 +82,15 @@ export function toUsage(id: string, res: Pick<SDKControlGetUsageResponse, "rate_
  */
 export function eventMapper(id: string, cwd: string, usingKey = false) {
   const streamed = new Set<string>();
+  let lastReply: string | undefined; // the saved id of the turn's last assistant message: where a branch of this chat starts
   return (msg: SDKMessage): AgentEvent[] => {
     if (msg.type === "stream_event") {
       const ev = msg.event;
       if (ev.type === "message_start") streamed.add(ev.message.id);
       return ev.type === "content_block_delta" && ev.delta.type === "text_delta" && ev.delta.text ? [{ id, type: "delta", text: ev.delta.text }] : [];
     }
-    const events = toEvents(id, msg, cwd, usingKey);
+    if (msg.type === "assistant" && !msg.parent_tool_use_id) lastReply = msg.uuid;
+    const events = toEvents(id, msg, cwd, usingKey).map((e) => (e.type === "done" && lastReply ? { ...e, messageId: lastReply } : e));
     return msg.type === "assistant" && streamed.has(msg.message.id) ? events.filter((e) => e.type !== "text") : events;
   };
 }
@@ -117,8 +119,10 @@ export function toHistory(id: string, messages: SessionMessage[], cwd: string): 
       }
     }
     if (!Array.isArray(content)) continue;
+    const turn = turns.at(-1);
+    if (turn && m.type === "assistant" && !m.parent_tool_use_id) turn.messageId = m.uuid;
     // A saved message has the live message's type and content, which is all toEvents reads.
-    turns.at(-1)?.events.push(...toEvents(id, m as unknown as SDKMessage, cwd));
+    turn?.events.push(...toEvents(id, m as unknown as SDKMessage, cwd));
   }
   return turns;
 }
