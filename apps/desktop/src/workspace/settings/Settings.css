@@ -1,0 +1,107 @@
+/* Settings sheet (ui plan §1). Sizes are CSS px; the macOS webview zoom (0.9) turns them into points.
+   Slice A's tokens are used by name, with the plan's values as fallbacks until it merges. */
+.st-ov {
+  position: absolute; inset: 0; z-index: 45; display: grid; place-items: center;
+  font-family: var(--ox-font-ui, -apple-system, BlinkMacSystemFont, system-ui, sans-serif); font-size: var(--ox-text, 14.5px);
+  cursor: default; user-select: none; -webkit-user-select: none;
+}
+.st-ov * { box-sizing: border-box; }
+.st-ov button { cursor: default; }
+.st-ov button:not(:disabled):active { scale: none; }
+.st-ov :focus-visible { outline: 2px solid var(--ox-focus, var(--ox-accent)); outline-offset: 2px; }
+.st-backdrop { position: absolute; inset: 0; background: #00000026; animation: rise-fade .2s var(--ease) both; }
+
+.st-sheet {
+  position: relative; display: grid; grid-template-columns: 180px minmax(0, 1fr);
+  width: 720px; height: 560px; max-width: calc(100% - 48px); max-height: calc(100% - 48px);
+  border-radius: 12px; overflow: hidden; background: var(--ox-glass);
+  box-shadow: inset 0 0 0 .5px #ffffff17, 0 0 0 1px #00000066, 0 40px 120px -30px #000;
+  animation: st-in .2s var(--ease) both;
+}
+.st-ov[data-closing] .st-sheet { animation: st-out .15s ease-out both; }
+.st-ov[data-closing] .st-backdrop { animation: st-fade-out .15s ease-out both; }
+@keyframes st-in { from { opacity: 0; transform: scale(.98); } }
+@keyframes st-out { to { opacity: 0; } }
+@keyframes st-fade-out { to { opacity: 0; } }
+
+.st-side { padding: 16px 10px; border-inline-end: .5px solid var(--ox-hair); display: flex; flex-direction: column; gap: 10px; }
+.st-title { margin: 4px 10px 0; font-size: var(--ox-text-sm, 12.5px); font-weight: 600; color: var(--ox-ink-muted); }
+.st-tabs { display: flex; flex-direction: column; gap: 2px; }
+.st-tab {
+  height: var(--ox-row, 31px); padding: 0 10px; border-radius: var(--ox-radius, 7px); text-align: start;
+  background: transparent; color: var(--ox-ink-soft); font: inherit;
+}
+.st-tab:hover { background: #ffffff0d; }
+.st-tab[aria-selected="true"] { background: var(--ox-selected, #ffffff1f); color: var(--ox-ink-strong); }
+
+.st-panel { min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px; }
+.st-heading { margin: 0 0 16px; padding: 0 40px 12px 0; border-bottom: .5px solid var(--ox-hair); font-size: 16px; font-weight: 600; color: var(--ox-ink-strong); }
+.st-close {
+  position: absolute; top: 14px; right: 14px; width: 28px; height: 28px; padding: 0; border-radius: var(--ox-radius, 7px);
+  display: grid; place-items: center; background: transparent; color: var(--ox-ink-quiet);
+}
+.st-close:hover { background: #ffffff0d; color: var(--ox-ink); }
+
+/* Form rows: right-aligned labels in a 120px column, as in macOS settings. */
+.st-form { display: grid; grid-template-columns: 120px minmax(0, 1fr); column-gap: 16px; row-gap: 14px; align-items: start; }
+.st-label { min-height: var(--ox-row, 31px); display: flex; align-items: center; justify-content: flex-end; gap: 8px; color: var(--ox-ink-quiet); text-align: end; }
+.st-saved { order: -1; font-size: var(--ox-text-sm, 12.5px); color: var(--ox-ink-muted); }
+.st-value { min-width: 0; min-height: var(--ox-row, 31px); margin: 0; display: flex; align-items: center; gap: 10px; color: var(--ox-ink); }
+.st-text { line-height: 1.45; padding-top: 6px; display: block; }
+.st-muted { color: var(--ox-ink-muted); }
+.st-selectable { user-select: text; -webkit-user-select: text; }
+.st-stack { flex-direction: column; align-items: flex-start; gap: 6px; }
+
+.st-field { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.st-input {
+  width: 100%; max-width: 280px; height: var(--ox-row, 31px); padding: 0 10px; border: 0; border-radius: var(--ox-radius, 7px);
+  background: #ffffff0d; box-shadow: inset 0 0 0 .5px #ffffff26; color: var(--ox-ink-strong); font: inherit;
+  cursor: text; user-select: text; -webkit-user-select: text;
+}
+.st-input[aria-invalid] { box-shadow: inset 0 0 0 1px var(--ox-danger); }
+.st-error { margin: 0; font-size: var(--ox-text-sm, 12.5px); color: var(--ox-danger); }
+
+.st-btn {
+  height: var(--ox-row, 31px); padding: 0 12px; flex-shrink: 0; border-radius: var(--ox-radius, 7px);
+  background: #ffffff12; box-shadow: inset 0 0 0 .5px #ffffff1c; color: var(--ox-ink); font: inherit; font-weight: 500;
+}
+.st-btn:hover { background: #ffffff1a; }
+
+.st-orbs { min-height: var(--ox-row, 31px); display: flex; align-items: center; gap: 10px; }
+.st-orb-pick { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; }
+.st-orb { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 1px 0 #ffffff66, inset 0 -4px 8px #00000066; transition: box-shadow .15s var(--ease); }
+.st-orb-pick input:checked + .st-orb { box-shadow: inset 0 1px 0 #ffffff66, inset 0 -4px 8px #00000066, 0 0 0 2px var(--ox-glass), 0 0 0 3.5px var(--ox-ink-soft); }
+.st-orb-pick input:focus-visible + .st-orb { outline: 2px solid var(--ox-focus, var(--ox-accent)); outline-offset: 4px; }
+
+.st-folder { justify-content: space-between; }
+.st-folder-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.st-folder-text .st-muted { font-size: var(--ox-text-sm, 12.5px); white-space: nowrap; overflow: hidden; }
+
+.st-person { gap: 12px; }
+.st-label:has(+ .st-person) { min-height: 40px; }
+.st-initials {
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(160deg, #4a4a52, #1a1a1d); box-shadow: inset 0 .5px 0 #ffffff40, inset 0 0 0 .5px #ffffff1a;
+  font-size: 14px; font-weight: 600;
+}
+
+/* Narrow windows: the sheet fills the window and the tabs become a segmented control on top. */
+@media (max-width: 860px) {
+  .st-sheet { width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; background: #141416; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .st-side { padding: 44px 24px 0; border-inline-end: 0; align-items: center; } /* 44px clears the traffic lights */
+  .st-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+  .st-tabs { flex-direction: row; gap: 0; padding: 2px; border-radius: var(--ox-radius, 7px); background: #ffffff0d; }
+  .st-tab { height: calc(var(--ox-tab, 27px) - 4px); padding: 0 14px; border-radius: 5px; text-align: center; }
+  .st-close { top: 8px; }
+}
+@media (max-width: 520px) {
+  .st-form { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+  .st-label { justify-content: flex-start; min-height: 0; padding-top: 8px; }
+}
+
+/* Reduce Motion: fades only. */
+@media (prefers-reduced-motion: reduce) {
+  .st-sheet { animation-name: st-fade-in; animation-duration: .15s; }
+  .st-orb { transition: none; }
+}
+@keyframes st-fade-in { from { opacity: 0; } }

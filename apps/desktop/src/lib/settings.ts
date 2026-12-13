@@ -10,7 +10,28 @@ export type Settings = {
   /** Model and effort new chats ask with; unset means Claude Code's default. */
   model?: string;
   effort?: Effort;
+  /** The agent's orb colour; "silver" when unset. */
+  avatar?: Avatar;
+  /** Set once onboarding is finished on this Mac. */
+  onboarded?: boolean;
 };
+
+export const AVATARS = ["silver", "ember", "violet", "ice", "rose"] as const;
+export type Avatar = (typeof AVATARS)[number];
+export const NAME_MAX = 24;
+
+/** The agent's name, falling back to "Atlas". */
+export const agentNameOf = (s: Settings) => s.agentName?.trim() || "Atlas";
+/** The saved orb colour, or silver when unset or no longer offered. */
+export const avatarOf = (s: Settings): Avatar => (AVATARS.includes(s.avatar as Avatar) ? s.avatar! : "silver");
+/** A typed agent name, trimmed, or the message to show when it can't be saved. */
+export const checkAgentName = (raw: string): { name: string } | { error: string } => {
+  const name = raw.trim().slice(0, NAME_MAX);
+  return name ? { name } : { error: "Enter a name for your agent." };
+};
+/** Shortens a long path in the middle, keeping the folder name: "/Users/me/…/Projects/NetMesh". */
+export const truncateMiddle = (text: string, max = 44) =>
+  text.length <= max ? text : `${text.slice(0, Math.ceil((max - 1) * 0.4))}…${text.slice(-Math.floor((max - 1) * 0.6))}`;
 
 const KEY = "oryxa.settings";
 

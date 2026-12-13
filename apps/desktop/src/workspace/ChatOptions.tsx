@@ -1,6 +1,7 @@
 // Chat options (ChatOptions.dc.html): menu, inline rename, hold-to-delete dialog.
 import { useEffect, useRef, useState } from "react";
 import { ArchiveIcon, PencilIcon, TrashIcon } from "./icons";
+import { MOD } from "./Sidebar";
 
 const KEYS = ["rename", "archive", "delete"] as const;
 type Key = (typeof KEYS)[number];
@@ -42,14 +43,21 @@ export function ChatMenu({ title, onPick, onClose }: { title: string; onPick: (k
 }
 
 /** The account row's menu: ChatMenu's look, opening upward from the bottom of the sidebar. */
-export function AccountMenu({ onSignOut, onClose }: { onSignOut: () => void; onClose: () => void }) {
+export function AccountMenu({ onSignOut, onSettings, onClose }: { onSignOut: () => void; onSettings: () => void; onClose: () => void }) {
   const [closing, setClosing] = useState(false);
+  const [hi, setHi] = useState(0);
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
   const close = (then = onClose) => { setClosing(true); setTimeout(then, 150); };
   return (
     // Above the narrow layout's chats drawer (z-index 40), which this menu opens from.
     <div className="ov" style={{ zIndex: 41 }} onKeyDown={(e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { // two items: either arrow moves to the other one
+        e.preventDefault();
+        const items = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
+        items[(items.indexOf(document.activeElement as HTMLElement) + 1) % items.length]?.focus();
+        return;
+      }
       if (e.key !== "Escape" && e.key !== "Tab") return;
       e.preventDefault();
       e.stopPropagation(); // Escape would also close the drawer and lose the focus target
@@ -58,8 +66,11 @@ export function AccountMenu({ onSignOut, onClose }: { onSignOut: () => void; onC
       <div style={{ position: "absolute", inset: 0 }} onClick={() => close()} />
       <div className="cm-menu ov-glass" role="menu" aria-label="Account" data-closing={closing}
         style={{ top: "auto", right: "auto", bottom: 72, left: 16, transformOrigin: "bottom left" }}>
-        <i className="cm-hl" aria-hidden="true" />
-        <button ref={ref} type="button" role="menuitem" className="cm-item" onClick={() => close(onSignOut)}>Sign out</button>
+        <i className="cm-hl" aria-hidden="true" style={{ transform: `translateY(${hi * 38}px)` }} />
+        <button ref={ref} type="button" role="menuitem" className="cm-item" onClick={() => close(onSettings)}
+          onFocus={() => setHi(0)} onMouseMove={() => hi !== 0 && setHi(0)}>Settings…<kbd aria-hidden="true">{MOD},</kbd></button>
+        <button type="button" role="menuitem" className="cm-item" onClick={() => close(onSignOut)}
+          onFocus={() => setHi(1)} onMouseMove={() => hi !== 1 && setHi(1)}>Sign out</button>
       </div>
     </div>
   );

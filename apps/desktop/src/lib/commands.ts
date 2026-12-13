@@ -12,9 +12,10 @@ export type Command = {
   textFieldWins?: boolean;
 };
 
-export type CommandId = "newChat" | "chooseFolder" | "search" | "toggleSidebar" | "toggleActivity" | "stop" | "rename" | "archive" | "delete";
+export type CommandId = "settings" | "newChat" | "chooseFolder" | "search" | "toggleSidebar" | "toggleActivity" | "stop" | "rename" | "archive" | "delete";
 
 export const COMMANDS: Record<CommandId, Command> = {
+  settings: { label: "Settings…", shortcut: "CmdOrCtrl+," },
   newChat: { label: "New Chat", shortcut: "CmdOrCtrl+N" },
   chooseFolder: { label: "Choose Folder…", shortcut: "CmdOrCtrl+O" },
   search: { label: "Search", shortcut: "CmdOrCtrl+K" },
