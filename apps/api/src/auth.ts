@@ -2,10 +2,12 @@ import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { zValidator } from "@hono/zod-validator";
-import { jwtVerify, type JWTPayload } from "jose";
+import { decodeJwt, jwtVerify, type JWTPayload } from "jose";
 import { AuthenticationException, RateLimitExceededException, type User as WorkOSUser } from "@workos-inc/node";
 import type { z } from "zod";
 import {
+  ChangePasswordBody,
+  DeleteAccountBody,
   ForgotPasswordBody,
   MagicSendBody,
   MagicVerifyBody,
@@ -23,6 +25,7 @@ import {
   type AuthResult,
   type OAuthUrlResult,
   type Session,
+  type SignInMethods,
   type User,
 } from "@netmesh/shared";
 import { jwks, userManagement } from "./workos";
@@ -33,6 +36,7 @@ export type ApiErrorBody = z.infer<typeof ApiError>;
 
 const INVALID_CREDENTIALS = [401, "invalid_credentials", "Invalid email, password or code."] as const;
 const SERVER_ERROR = [500, "server_error", "Something went wrong. Try again later."] as const;
+const SIGN_IN_AGAIN = [401, "unauthorized", "Sign in again."] as const;
 
 const apiError = <S extends ContentfulStatusCode>(c: Context, [status, code, message]: Err<S>) =>
   c.json<ApiErrorBody, S>({ error: { code, message } }, status);
@@ -108,6 +112,8 @@ export const requireAuth = createMiddleware<{ Bindings: Env; Variables: { auth: 
 });
 
 const ok = (c: Context) => c.json({ ok: true as const }, 200);
+
+const allSessions = async (um: ReturnType<typeof userManagement>, userId: string) => (await um.listSessions(userId)).autoPagination();
 
 // WorkOS only sends password reset links to an https URL, so this page passes the token on to the desktop app.
 const resetPage = (body: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -202,13 +208,68 @@ export const authRoutes = new Hono<{ Bindings: Env }>()
       await userManagement(c.env).revokeSession({ sessionId: c.var.auth.sid });
       return ok(c);
     } catch (e) {
-      return fail(c, e, [401, "unauthorized", "Sign in again."]);
+      return fail(c, e, SIGN_IN_AGAIN);
     }
   })
   .get("/me", requireAuth, async (c) => {
     try {
       return c.json<User, 200>(toUser(await userManagement(c.env).getUser(c.var.auth.sub)), 200);
     } catch (e) {
-      return fail(c, e, [401, "unauthorized", "Sign in again."]);
+      return fail(c, e, SIGN_IN_AGAIN);
+    }
+  })
+  .get("/sign-in-methods", requireAuth, async (c) => {
+    const um = userManagement(c.env);
+    try {
+      const [identities, sessions] = await Promise.all([um.getUserIdentities(c.var.auth.sub), allSessions(um, c.var.auth.sub)]);
+      return c.json<SignInMethods, 200>({
+        // ponytail: WorkOS has no "has a password" flag; a password used only on sessions WorkOS no longer lists is missed. Use the flag if WorkOS adds one.
+        password: sessions.some((s) => s.authMethod === "password"),
+        oauth: [...new Set(identities.map((i) => i.provider))],
+        emailCode: true, // the sign-in screen offers a code to every account
+      }, 200);
+    } catch (e) {
+      return fail(c, e, SIGN_IN_AGAIN);
+    }
+  })
+  .post("/password/change", requireAuth, rateLimit, body(ChangePasswordBody), async (c) => {
+    const { currentPassword, newPassword } = c.req.valid("json");
+    const um = userManagement(c.env);
+    let email: string;
+    try {
+      email = (await um.getUser(c.var.auth.sub)).email;
+    } catch (e) {
+      return fail(c, e, SIGN_IN_AGAIN);
+    }
+    try {
+      const check = await um.authenticateWithPassword({ email, password: currentPassword, ...clientMeta(c) });
+      // The check signs in a new session: end it so its tokens are worthless. They are never sent back.
+      const { sid } = decodeJwt(check.accessToken);
+      if (typeof sid === "string") await um.revokeSession({ sessionId: sid }).catch((e) => console.error("revokeSession", e));
+    } catch (e) {
+      return fail(c, e, [400, "wrong_password", "That’s not your current password."]);
+    }
+    try {
+      await um.updateUser({ userId: c.var.auth.sub, password: newPassword });
+      return ok(c);
+    } catch (e) {
+      return fail(c, e, [400, "password_rejected", "That password can’t be used. Try a different one."]);
+    }
+  })
+  .post("/account/delete", requireAuth, body(DeleteAccountBody), async (c) => {
+    const id = c.var.auth.sub;
+    const um = userManagement(c.env);
+    try {
+      const { email } = await um.getUser(id);
+      if (email.toLowerCase() !== c.req.valid("json").email.toLowerCase())
+        return apiError(c, [400, "email_mismatch", "That email doesn’t match your account."]);
+      // Deleting the WorkOS user goes last: if an earlier step fails, the account still exists and the user can sign in again.
+      const sessions = await allSessions(um, id);
+      await Promise.all(sessions.filter((s) => s.status === "active").map((s) => um.revokeSession({ sessionId: s.id })));
+      await c.env.USER_STORE.getByName(id).clear();
+      await um.deleteUser(id);
+      return ok(c);
+    } catch (e) {
+      return fail(c, e, [400, "delete_failed", "Couldn’t delete your account. Try again."]);
     }
   });

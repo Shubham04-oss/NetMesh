@@ -48,9 +48,17 @@ export const OAuthExchangeBody = z.object({ code: z.string(), codeVerifier: z.st
 export const RefreshBody = z.object({ refreshToken: z.string() }); // POST /auth/refresh -> Session
 export const SignOutBody = z.object({ refreshToken: z.string().optional() }); // POST /auth/sign-out (Bearer) -> Ok
 // GET /auth/me (Bearer accessToken) -> User
+// GET /auth/sign-in-methods (Bearer) -> SignInMethods
+export const ChangePasswordBody = z.object({ currentPassword: z.string().min(1), newPassword: Password }); // POST /auth/password/change (Bearer) -> Ok
+export const DeleteAccountBody = z.object({ email: Email }); // POST /auth/account/delete (Bearer) -> Ok; email must be the signed-in user's
 
 export const Ok = z.object({ ok: z.literal(true) });
 export const OAuthUrlResult = z.object({ url: z.url() });
+export const SignInMethods = z.object({
+  password: z.boolean(), // WorkOS has no "has a password" flag: true once one of the user's sessions signed in with a password
+  oauth: z.array(z.string()), // linked OAuth providers, e.g. "GoogleOAuth"
+  emailCode: z.boolean(), // Magic Auth
+});
 export const ApiError = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 // OAuth redirect URI registered in WorkOS: the desktop deep link.
@@ -59,3 +67,4 @@ export const OAUTH_REDIRECT_URI = "oryxa://auth/callback";
 export type Ok = z.infer<typeof Ok>;
 export type ApiError = z.infer<typeof ApiError>;
 export type OAuthUrlResult = z.infer<typeof OAuthUrlResult>;
+export type SignInMethods = z.infer<typeof SignInMethods>;

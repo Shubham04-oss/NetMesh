@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   ApiError,
   AuthResult,
+  ChangePasswordBody,
+  DeleteAccountBody,
   ForgotPasswordBody,
   MagicSendBody,
   MagicVerifyBody,
@@ -14,6 +16,7 @@ import {
   ResetPasswordBody,
   Session,
   SignInBody,
+  SignInMethods,
   SignOutBody,
   SignUpBody,
   User,
@@ -78,4 +81,7 @@ export const authApi = {
   refresh: (b: In<typeof RefreshBody>) => call("/auth/refresh", Session, b),
   signOut: (accessToken: string, b: In<typeof SignOutBody>) => call("/auth/sign-out", Ok, b, accessToken),
   me: (accessToken: string) => call("/auth/me", User, undefined, accessToken),
+  signInMethods: (accessToken: string) => call("/auth/sign-in-methods", SignInMethods, undefined, accessToken),
+  changePassword: (accessToken: string, b: In<typeof ChangePasswordBody>) => call("/auth/password/change", Ok, b, accessToken),
+  deleteAccount: (accessToken: string, b: In<typeof DeleteAccountBody>) => call("/auth/account/delete", Ok, b, accessToken),
 };

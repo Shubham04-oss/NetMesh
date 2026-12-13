@@ -65,4 +65,19 @@ describe("session store", () => {
     expect(store.getState().status).toBe("signed_out");
     expect(kc.token).toBeNull();
   });
+
+  it("deleteAccount signs out and clears the keychain only once the server deleted the account", async () => {
+    const store = createAuthStore();
+    await store.complete({ status: "authenticated", user, session: { accessToken: jwt(Date.now() / 1000 + 3600), refreshToken: "r1" } });
+    vi.stubGlobal("fetch", vi.fn(async () => json(400, { error: { code: "email_mismatch", message: "That email doesn’t match your account." } })));
+    await expect(store.deleteAccount("other@oryxa.in")).rejects.toMatchObject({ code: "email_mismatch" });
+    expect(store.getState().status).toBe("signed_in");
+    expect(kc.token).toBe("r1");
+    const fetch = vi.fn(async () => json(200, { ok: true }));
+    vi.stubGlobal("fetch", fetch);
+    await store.deleteAccount("ada@oryxa.in");
+    expect(String((fetch.mock.calls[0] as unknown as [string])[0])).toMatch(/\/auth\/account\/delete$/);
+    expect(store.getState()).toMatchObject({ status: "signed_out", user: null, notice: "Your account is deleted." });
+    expect(kc.token).toBeNull();
+  });
 });

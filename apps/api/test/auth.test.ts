@@ -26,9 +26,14 @@ beforeEach(() => {
   h.um = {
     authenticateWithPassword: vi.fn(),
     createPasswordReset: vi.fn(),
+    deleteUser: vi.fn(),
     getUser: vi.fn(),
+    getUserIdentities: vi.fn(),
+    listSessions: vi.fn(),
     listUsers: vi.fn(),
+    revokeSession: vi.fn(),
     sendVerificationEmail: vi.fn(),
+    updateUser: vi.fn(),
   };
 });
 
@@ -155,5 +160,108 @@ describe("auth", () => {
     expect(ok.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
     const bad = await app.request("/health", { headers: { origin: "https://evil.example" } }, env);
     expect(bad.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
+const authed = async () => ({ authorization: `Bearer ${await token({ sid: "session_1" })}` });
+const sessions = (...list: { id: string; authMethod: string; status: string }[]) => ({ autoPagination: async () => list });
+
+describe("account", () => {
+  it("rejects every account route without a sign-in", async () => {
+    for (const res of [
+      await app.request("/auth/sign-in-methods", {}, env),
+      await post("/auth/password/change", { currentPassword: "old-password", newPassword: "new-password-1" }),
+      await post("/auth/account/delete", { email: "a@b.co" }),
+    ]) {
+      expect(res.status).toBe(401);
+      expect((await res.json()).error.code).toBe("unauthorized");
+    }
+    expect(Object.values(h.um).every((f) => f.mock.calls.length === 0)).toBe(true);
+  });
+
+  it("lists sign-in methods from identities and how sessions signed in", async () => {
+    h.um.getUserIdentities.mockResolvedValue([{ idpId: "g1", type: "OAuth", provider: "GoogleOAuth" }]);
+    h.um.listSessions.mockResolvedValue(sessions({ id: "s1", authMethod: "oauth", status: "active" }, { id: "s2", authMethod: "password", status: "expired" }));
+    const res = await app.request("/auth/sign-in-methods", { headers: await authed() }, env);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ password: true, oauth: ["GoogleOAuth"], emailCode: true });
+    expect(h.um.getUserIdentities).toHaveBeenCalledWith("user_1");
+    expect(h.um.listSessions).toHaveBeenCalledWith("user_1");
+
+    h.um.getUserIdentities.mockResolvedValue([]);
+    h.um.listSessions.mockResolvedValue(sessions({ id: "s1", authMethod: "magic_code", status: "active" }));
+    expect(await (await app.request("/auth/sign-in-methods", { headers: await authed() }, env)).json()).toEqual({ password: false, oauth: [], emailCode: true });
+  });
+
+  it("changes the password after checking the current one, and ends the check's session", async () => {
+    h.um.getUser.mockResolvedValue(workosUser);
+    h.um.authenticateWithPassword.mockResolvedValue({ user: workosUser, accessToken: await token({ sid: "session_check" }), refreshToken: "rt_check" });
+    h.um.revokeSession.mockResolvedValue(undefined);
+    h.um.updateUser.mockResolvedValue(workosUser);
+    const res = await post("/auth/password/change", { currentPassword: "old-password", newPassword: "new-password-1" }, await authed());
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ ok: true });
+    expect(text).not.toContain("rt_check");
+    expect(h.um.authenticateWithPassword).toHaveBeenCalledWith(expect.objectContaining({ email: "a@b.co", password: "old-password" }));
+    expect(h.um.revokeSession).toHaveBeenCalledWith({ sessionId: "session_check" });
+    expect(h.um.updateUser).toHaveBeenCalledWith({ userId: "user_1", password: "new-password-1" });
+  });
+
+  it("refuses a wrong current password with wrong_password and keeps the old one", async () => {
+    h.um.getUser.mockResolvedValue(workosUser);
+    h.um.authenticateWithPassword.mockRejectedValue(new GenericServerException(400, "Invalid credentials.", { code: "invalid_credentials" }, "req_1"));
+    const res = await post("/auth/password/change", { currentPassword: "nope", newPassword: "new-password-1" }, await authed());
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("wrong_password");
+    expect(h.um.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("checks the new password's length and rate limits password changes", async () => {
+    const short = await post("/auth/password/change", { currentPassword: "old-password", newPassword: "short" }, await authed());
+    expect(short.status).toBe(400);
+    expect((await short.json()).error.code).toBe("invalid_request");
+    vi.spyOn(env.AUTH_RATE_LIMITER, "limit").mockResolvedValueOnce({ success: false });
+    const limited = await post("/auth/password/change", { currentPassword: "old-password", newPassword: "new-password-1" }, await authed());
+    expect(limited.status).toBe(429);
+    expect(h.um.authenticateWithPassword).not.toHaveBeenCalled();
+  });
+
+  it("deletes the account: signs out every device, clears stored data, then deletes the user", async () => {
+    const store = env.USER_STORE.getByName("user_1");
+    await store.takeAtlasRequest(1);
+    expect(await store.takeAtlasRequest(1)).toBe(false); // today's one message is used
+    h.um.getUser.mockResolvedValue(workosUser);
+    h.um.listSessions.mockResolvedValue(sessions({ id: "s1", authMethod: "password", status: "active" }, { id: "s2", authMethod: "oauth", status: "revoked" }, { id: "s3", authMethod: "oauth", status: "active" }));
+    h.um.revokeSession.mockResolvedValue(undefined);
+    h.um.deleteUser.mockResolvedValue(undefined);
+    const res = await post("/auth/account/delete", { email: "A@B.co" }, await authed());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(h.um.revokeSession.mock.calls).toEqual([[{ sessionId: "s1" }], [{ sessionId: "s3" }]]);
+    expect(h.um.deleteUser).toHaveBeenCalledWith("user_1");
+    expect(Math.max(...h.um.revokeSession.mock.invocationCallOrder)).toBeLessThan(h.um.deleteUser.mock.invocationCallOrder[0]);
+    expect(await store.takeAtlasRequest(1)).toBe(true); // the count was cleared
+  });
+
+  it("refuses to delete when the email does not match, and changes nothing", async () => {
+    h.um.getUser.mockResolvedValue(workosUser);
+    const res = await post("/auth/account/delete", { email: "someone@else.co" }, await authed());
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("email_mismatch");
+    expect(h.um.listSessions).not.toHaveBeenCalled();
+    expect(h.um.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("keeps the account and its data when signing devices out fails", async () => {
+    const store = env.USER_STORE.getByName("user_1");
+    await store.takeAtlasRequest(1);
+    h.um.getUser.mockResolvedValue(workosUser);
+    h.um.listSessions.mockResolvedValue(sessions({ id: "s1", authMethod: "password", status: "active" }));
+    h.um.revokeSession.mockRejectedValue(new GenericServerException(500, "down", {}, "req_1"));
+    const res = await post("/auth/account/delete", { email: "a@b.co" }, await authed());
+    expect(res.status).toBe(500);
+    expect(h.um.deleteUser).not.toHaveBeenCalled();
+    expect(await store.takeAtlasRequest(1)).toBe(false); // not cleared
   });
 });
