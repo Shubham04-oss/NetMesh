@@ -17,7 +17,7 @@ export function applyAgentEvent(m: AssistantMessage, e: AgentEvent): Partial<Ass
         phase: "tools",
         steps: [...steps, { id: e.toolId, icon: "terminal", runLabel: e.label, doneLabel: e.doneLabel, path: e.path, at: m.live ? Date.now() : undefined }], // replayed history has no start time
         stepStatus: [...status, "run"],
-        raw: m.raw && m.raw + "\n", // text after a tool call starts a new paragraph
+        raw: m.raw && m.raw + "\n\n", // text after a tool call starts a new paragraph
       };
     case "tool_done": {
       const i = steps.findIndex((s) => s.id === e.toolId);
@@ -25,7 +25,7 @@ export function applyAgentEvent(m: AssistantMessage, e: AgentEvent): Partial<Ass
     }
     case "text": // a whole block (Atlas, or a notice Claude Code didn't stream)
     case "delta": { // the next piece of a streamed reply
-      const raw = e.type === "text" && m.raw ? `${m.raw}\n${e.text}` : (m.raw ?? "") + e.text;
+      const raw = e.type === "text" && m.raw ? `${m.raw}\n\n${e.text}` : (m.raw ?? "") + e.text;
       return { phase: "streaming", raw, reply: toBlocks(raw), words: undefined };
     }
     case "done": {
