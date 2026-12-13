@@ -7,7 +7,7 @@ import type { Message } from "./mock";
 export function toCloudMessages(messages: Message[]): CloudChatRequest["messages"] {
   return messages.flatMap((m): CloudChatRequest["messages"] => {
     if (m.role === "user") return [{ role: "user", content: m.text }];
-    const text = (m.reply ?? []).map((b) => (b.bullet ? `- ${b.text}` : b.text)).join("\n");
+    const text = m.raw || (m.reply ?? []).map((b) => (b.bullet ? `- ${b.text}` : b.text)).join("\n");
     return text ? [{ role: "assistant", content: text }] : [];
   });
 }

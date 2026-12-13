@@ -1,4 +1,5 @@
 import type { AssistantMessage, ReplyBlock, StepStatus } from "./mock";
+import { Markdown } from "./Markdown";
 import { CheckIcon, ChevronRight, CrossSmall, StepGlyph, TickSmall } from "./icons";
 
 export const BUSY = ["thinking", "tools", "streaming"];
@@ -48,7 +49,7 @@ export function AssistantTurn({ m, act, agentName }: { m: AssistantMessage; act:
             <CheckIcon role="img" aria-label="Done" aria-hidden={undefined} />
           </div>
         )}
-        {m.reply && <StaticReply blocks={m.reply} />}
+        {m.raw ? <div className="msg-body"><Markdown text={m.raw} /></div> : m.reply && <StaticReply blocks={m.reply} />}
       </div>
     );
   }
@@ -59,6 +60,8 @@ export function AssistantTurn({ m, act, agentName }: { m: AssistantMessage; act:
   const words = replyWords(m.reply ?? []).slice(0, m.words ?? Infinity);
   const blocks: { bullet: boolean; words: string[] }[] = [];
   for (const w of words) (blocks[w.b] ??= { bullet: !!m.reply?.[w.b].bullet, words: [] }).words.push(w.t);
+  // Agent replies arrive as Markdown in `raw`; `reply` blocks (sample chats) stream word by word.
+  const md = m.raw ? <Markdown text={m.raw} streaming={BUSY.includes(ph)} fade /> : null;
   return (
     <>
       <div className="c-work">
@@ -98,10 +101,10 @@ export function AssistantTurn({ m, act, agentName }: { m: AssistantMessage; act:
           </div>
         </div>
       </div>
-      {words.length > 0 && ph !== "error" && (
+      {(md || words.length > 0) && ph !== "error" && (
         // Streams word by word; aria-live announces the reply once per block as it grows.
         <div className="msg-body msg-stream" aria-live="polite" aria-busy={ph === "streaming"}>
-          {blocks.filter(Boolean).map((b, i) => (
+          {md ?? blocks.filter(Boolean).map((b, i) => (
             <p key={i} className={b.bullet ? "bullet" : undefined}>
               {b.bullet && "• "}
               {b.words.map((w, j) => <span key={j} className="w">{w}</span>)}

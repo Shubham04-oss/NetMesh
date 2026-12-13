@@ -42,7 +42,8 @@ export function workspaceOptions(cwd: string, extra: WorkspaceExtra = {}): Optio
       preset: "claude_code",
       append:
         "You are Oryxa's workspace agent. Explore and explain; never modify files. You can only read inside the current folder. " +
-        "Your reply is shown as plain text: write short paragraphs and '- ' bullets only, with no Markdown tables, headings, bold or code fences.",
+        "Your reply is rendered as Markdown: use short paragraphs, headings, lists, **bold**, `inline code`, fenced code blocks with a language and https links where they help. " +
+        "Tables, images and raw HTML are not rendered, so don't use them.",
     },
     tools: [...AGENT_TOOLS], // the whole built-in tool set: no Bash, Agent, Skill, ToolSearch, ...
     settingSources: [], // no user/project/local settings, so no user plugins, hooks, permission rules or CLAUDE.md
