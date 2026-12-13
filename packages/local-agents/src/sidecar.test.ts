@@ -1,16 +1,18 @@
 // Drives the real sidecar against a fake Claude Code, so Stop is checked without Claude Code installed (CI).
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentEvent } from "@netmesh/shared";
+import type { AgentEvent, AgentRequest } from "@netmesh/shared";
 
 // Speaks just enough of Claude Code's stream-json protocol, keeps "working" until it is signalled, and logs what it gets.
+// With FAKE_DONE it instead saves a transcript, finishes the turn and exits once its input ends.
+const SID = "11111111-1111-4111-8111-111111111111";
 const FAKE = `#!${process.execPath}
-import { appendFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 const log = (s) => appendFileSync(process.env.FAKE_LOG, s + "\\n");
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
-const tool = (n) => out({ type: "assistant", session_id: "s1", parent_tool_use_id: null, uuid: "u" + n,
+const tool = (n) => out({ type: "assistant", session_id: "${SID}", parent_tool_use_id: null, uuid: "u" + n,
   message: { role: "assistant", content: [{ type: "tool_use", id: "t" + n, name: "Read", input: { file_path: process.cwd() + "/f" + n } }] } });
 log("pid " + process.pid);
 process.on("SIGTERM", () => { log("SIGTERM"); process.exit(0); });
@@ -22,24 +24,33 @@ process.stdin.on("data", (c) => {
     const ok = (response) => out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
     if (m.type === "control_request" && m.request.subtype === "initialize") ok({ claude_code_version: "99.0.0", commands: [], models: [] });
     if (m.type === "control_request" && m.request.subtype === "interrupt") { log("interrupt"); ok({}); tool(99); } // a late message the app must not see
-    if (m.type === "user") { out({ type: "system", subtype: "init", session_id: "s1", uuid: "u0" }); tool(1); }
+    if (m.type === "user") {
+      out({ type: "system", subtype: "init", session_id: "${SID}", uuid: "u0" });
+      if (!process.env.FAKE_DONE) { tool(1); continue; }
+      const dir = process.env.CLAUDE_CONFIG_DIR + "/projects/-w";
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(dir + "/${SID}.jsonl", JSON.stringify({ type: "user", sessionId: "${SID}", uuid: "a1", parentUuid: null, cwd: "/w",
+        timestamp: "2026-12-01T10:00:00Z", message: { role: "user", content: "hi" } }) + "\\n");
+      out({ type: "result", subtype: "success", is_error: false, num_turns: 1, duration_ms: 5, result: "", session_id: "${SID}", uuid: "u9" });
+    }
   }
 });
-process.stdin.on("end", () => log("stdin end")); // unlike the real one, stays alive: it has to be killed
+process.stdin.on("end", () => { log("stdin end"); if (process.env.FAKE_DONE) process.exit(0); }); // otherwise, unlike the real one, stays alive: it has to be killed
 setInterval(() => {}, 1000);
 `;
 
 let cleanup: () => void = () => {};
 afterEach(() => cleanup());
 
-function start() {
+function start(env: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sidecar-test-"));
-  const fake = join(dir, "claude"), log = join(dir, "fake.log");
+  const fake = join(dir, "claude"), log = join(dir, "fake.log"), config = join(dir, "config");
   writeFileSync(fake, FAKE);
   chmodSync(fake, 0o755);
   const sidecar = Bun.spawn(["bun", join(import.meta.dir, "sidecar.ts")], {
     stdin: "pipe", stdout: "pipe", stderr: "inherit",
-    env: { ...process.env, ORYXA_CLAUDE_BIN: fake, FAKE_LOG: log },
+    // Saved sessions live under CLAUDE_CONFIG_DIR, so the tests never touch the user's own.
+    env: { ...process.env, ORYXA_CLAUDE_BIN: fake, FAKE_LOG: log, CLAUDE_CONFIG_DIR: config, ...env },
   });
   const events: AgentEvent[] = [];
   void (async () => {
@@ -57,7 +68,7 @@ function start() {
     try { process.kill(fakePid(), "SIGKILL"); } catch {}
     rmSync(dir, { recursive: true, force: true });
   };
-  return { dir, sidecar, events, send, fakeLog, fakePid };
+  return { dir, config, sidecar, events, send, fakeLog, fakePid };
 }
 
 // kill(pid, 0) also succeeds for a zombie, so on Linux check the process state too.
@@ -94,4 +105,65 @@ test("closing the sidecar's stdin (the app quit) ends a running Claude Code", as
   sidecar.stdin.end();
   expect(await sidecar.exited).toBe(0);
   await until(() => !alive(pid));
+}, 15_000);
+
+/** Saves a session transcript the way Claude Code does: one JSON entry per line. */
+function saveSession(config: string, sessionId: string, entries: object[]) {
+  const dir = join(config, "projects", "-w");
+  mkdirSync(dir, { recursive: true });
+  let parentUuid: string | null = null;
+  const lines = entries.map((e, i) => {
+    const line = { sessionId, cwd: "/w", uuid: `${sessionId}-${i}`, parentUuid, timestamp: "2026-12-01T10:00:00Z", ...e };
+    parentUuid = line.uuid;
+    return JSON.stringify(line);
+  });
+  writeFileSync(join(dir, `${sessionId}.jsonl`), lines.join("\n") + "\n");
+}
+
+/** Sends one request and waits for its answer. */
+async function ask(t: ReturnType<typeof start>, req: AgentRequest) {
+  t.send(req);
+  await until(() => t.events.some((e) => e.id === req.id));
+  return t.events.find((e) => e.id === req.id)!;
+}
+
+test("a new chat is tagged oryxa when its first turn ends", async () => {
+  const t = start({ FAKE_DONE: "1" });
+  t.send({ type: "ask", id: "a1", prompt: "hi", cwd: t.dir });
+  await until(() => t.events.some((e) => e.type === "done"));
+  await until(() => readFileSync(join(t.config, "projects", "-w", `${SID}.jsonl`), "utf8").includes("oryxa"));
+  expect(await ask(t, { type: "sessions", id: "l1" })).toMatchObject({ type: "sessions", sessions: [{ sessionId: SID, title: "hi", cwd: "/w" }] });
+}, 15_000);
+
+test("lists, loads, renames, archives, unarchives and deletes saved chats", async () => {
+  const t = start();
+  const A = "22222222-2222-4222-8222-222222222222", B = "33333333-3333-4333-8333-333333333333";
+  const user = (content: unknown) => ({ type: "user", message: { role: "user", content } });
+  const assistant = (content: unknown) => ({ type: "assistant", message: { id: "m", role: "assistant", content } });
+  saveSession(t.config, A, [
+    user("What is here?"),
+    assistant([{ type: "tool_use", id: "t1", name: "Read", input: { file_path: "/w/a.md" } }]),
+    user([{ type: "tool_result", tool_use_id: "t1", content: "x" }]),
+    assistant([{ type: "text", text: "A readme." }]),
+    { type: "tag", tag: "oryxa" },
+  ]);
+  saveSession(t.config, B, [user("A terminal chat"), assistant([{ type: "text", text: "Hi" }])]); // not Oryxa's
+
+  expect(await ask(t, { type: "sessions", id: "l1" })).toMatchObject({ sessions: [{ sessionId: A, title: "What is here?", cwd: "/w" }] });
+  expect(await ask(t, { type: "history", id: "h1", sessionId: A, cwd: "/w" })).toEqual({ id: "h1", type: "history", turns: [{ prompt: "What is here?", events: [
+    { id: "h1", type: "tool", toolId: "t1", label: "Reading a.md", doneLabel: "Read a.md" },
+    { id: "h1", type: "tool_done", toolId: "t1", ok: true },
+    { id: "h1", type: "text", text: "A readme." },
+  ] }] });
+
+  expect(await ask(t, { type: "rename", id: "r1", sessionId: A, title: "Readme" })).toEqual({ id: "r1", type: "ok" });
+  expect(await ask(t, { type: "sessions", id: "l2" })).toMatchObject({ sessions: [{ sessionId: A, title: "Readme" }] });
+  expect(await ask(t, { type: "archive", id: "x1", sessionId: A })).toEqual({ id: "x1", type: "ok" });
+  expect(await ask(t, { type: "sessions", id: "l3" })).toMatchObject({ sessions: [] });
+  expect(await ask(t, { type: "unarchive", id: "x2", sessionId: A })).toEqual({ id: "x2", type: "ok" });
+  expect(await ask(t, { type: "sessions", id: "l4" })).toMatchObject({ sessions: [{ sessionId: A }] });
+  expect(await ask(t, { type: "delete", id: "d1", sessionId: A })).toEqual({ id: "d1", type: "ok" });
+  expect(await ask(t, { type: "sessions", id: "l5" })).toMatchObject({ sessions: [] });
+  // A chat that's gone answers with an error, not silence.
+  expect(await ask(t, { type: "delete", id: "d2", sessionId: A })).toMatchObject({ id: "d2", type: "error" });
 }, 15_000);

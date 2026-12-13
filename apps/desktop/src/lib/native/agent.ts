@@ -2,7 +2,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Command, type Child } from "@tauri-apps/plugin-shell";
-import type { AgentEvent, AgentRequest, Effort } from "@netmesh/shared";
+import type { AgentEvent, AgentRequest, Effort, HistoryTurn, SessionSummary } from "@netmesh/shared";
 
 /** Local agents run only inside the desktop app. */
 export const localAgentsAvailable = isTauri;
@@ -74,6 +74,29 @@ export function localAgentStatus(): Promise<Extract<AgentEvent, { type: "status"
       .catch((err) => listeners.get(id)?.({ id, type: "error", message: String(err) }));
   });
 }
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+/** Sends one request and resolves with its single answer of type `want`. Rejects with the sidecar's error. */
+function call<T extends AgentEvent["type"]>(req: DistributiveOmit<AgentRequest, "id">, want: T): Promise<Extract<AgentEvent, { type: T }>> {
+  const id = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    listeners.set(id, (e) => {
+      listeners.delete(id);
+      if (e.type === want) resolve(e as Extract<AgentEvent, { type: T }>);
+      else reject(new Error(e.type === "error" ? e.message : `Unexpected ${e.type} event`));
+    });
+    send({ ...req, id } as AgentRequest).catch((err) => listeners.get(id)?.({ id, type: "error", message: String(err) }));
+  });
+}
+
+// Oryxa's chats, as Claude Code saved them. These read and change files on disk only; they cost no usage.
+export const listChats = (): Promise<SessionSummary[]> => call({ type: "sessions" }, "sessions").then((e) => e.sessions);
+export const loadChat = (sessionId: string, cwd?: string): Promise<HistoryTurn[]> => call({ type: "history", sessionId, cwd }, "history").then((e) => e.turns);
+export const renameChat = (sessionId: string, title: string) => call({ type: "rename", sessionId, title }, "ok");
+export const archiveChat = (sessionId: string) => call({ type: "archive", sessionId }, "ok");
+export const unarchiveChat = (sessionId: string) => call({ type: "unarchive", sessionId }, "ok");
+export const deleteChat = (sessionId: string) => call({ type: "delete", sessionId }, "ok");
 
 /** Folder picker for the folder a local agent works in. */
 export async function pickFolder(): Promise<string | null> {

@@ -11,7 +11,19 @@ export type AgentRequest =
   | { type: "ask"; id: string; prompt: string; cwd: string; sessionId?: string; apiKey?: string; model?: string; effort?: Effort }
   | { type: "cancel"; id: string }
   /** Is Claude Code installed and signed in? Answered by one "status" event; sends nothing to the model. */
-  | { type: "status"; id: string; apiKey?: string };
+  | { type: "status"; id: string; apiKey?: string }
+  /** Oryxa's saved chats (Claude Code sessions tagged "oryxa"), newest first. Answered by one "sessions" event. */
+  | { type: "sessions"; id: string }
+  /** A saved chat's turns, for showing it again. `cwd` is the chat's folder, for tool labels. Answered by one "history" event. */
+  | { type: "history"; id: string; sessionId: string; cwd?: string }
+  /** Changes to a saved chat. Each is answered by one "ok" event. */
+  | { type: "rename"; id: string; sessionId: string; title: string }
+  | { type: "archive" | "unarchive" | "delete"; id: string; sessionId: string };
+
+/** One saved chat. `updated`: last change, in ms since the epoch. */
+export type SessionSummary = { sessionId: string; title: string; updated: number; cwd?: string };
+/** One question and the events that answered it, as they were saved. */
+export type HistoryTurn = { prompt: string; events: AgentEvent[] };
 
 /** Sidecar -> app. Every event carries the `id` of the request it belongs to. */
 export type AgentEvent =
@@ -24,6 +36,9 @@ export type AgentEvent =
   | { id: string; type: "delta"; text: string }
   | { id: string; type: "done"; turns: number; ms: number }
   | { id: string; type: "error"; message: string }
+  | { id: string; type: "sessions"; sessions: SessionSummary[] }
+  | { id: string; type: "history"; turns: HistoryTurn[] }
+  | { id: string; type: "ok" }
   /**
    * Answer to a "status" request. Fields that can't be known are left out. `billing`: what an ask would be billed to,
    * the Claude plan or an API key (the request's `apiKey`, or one Claude Code itself is set up with); absent when neither works.

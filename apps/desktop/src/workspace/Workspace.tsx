@@ -11,7 +11,8 @@ import { SearchDialog } from "./SearchDialog";
 import { ApiKeyDialog } from "./ApiKeyDialog";
 import { BUSY, replyWords, type TurnActions } from "./Turn";
 import { applyAgentEvent } from "./agentTurn";
-import { askLocalAgent, localAgentStatus, localAgentsAvailable, pickFolder } from "../lib/native/agent";
+import { archiveChat, askLocalAgent, deleteChat, listChats, loadChat, localAgentStatus, localAgentsAvailable, pickFolder, renameChat, unarchiveChat } from "../lib/native/agent";
+import { replayTurns, toConversation } from "./history";
 import { openExternal } from "../lib/native/auth";
 import { folderName, loadSettings, saveSettings, type Settings } from "../lib/settings";
 import { SetupCard, type Blocker } from "./Setup";
@@ -32,9 +33,10 @@ type Patch = Partial<AssistantMessage> | ((m: AssistantMessage) => Partial<Assis
 const needsYou = (c: Conversation) => c.messages.some((m) => m.role === "assistant" && m.phase === "approval" && !!m.approval);
 
 export function Workspace() {
-  // Sample chats are for development only; a real user starts with none.
-  const [chats, setChats] = useState<Conversation[]>(import.meta.env.DEV ? conversations : []);
-  const [currentId, setCurrentId] = useState<string | null>(import.meta.env.DEV ? "c1" : null);
+  // Sample chats are for browser development only; in the desktop app the list is Claude Code's saved sessions.
+  const samples = import.meta.env.DEV && !localAgentsAvailable();
+  const [chats, setChats] = useState<Conversation[]>(samples ? conversations : []);
+  const [currentId, setCurrentId] = useState<string | null>(samples ? "c1" : null);
   const [tab, setTab] = useState<PanelTab>("activity");
   const [tools, setTools] = useState(initialTools);
   const [overlay, setOverlay] = useState<Overlay>("none");
@@ -90,6 +92,27 @@ export function Workspace() {
     clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToastState(null), 5000);
   }, []);
+
+  // Saved chats join the list without replacing chats started before they arrived.
+  useEffect(() => {
+    if (!localAgentsAvailable()) return;
+    listChats().then(
+      (list) => setChats((cs) => [...cs, ...list.filter((s) => !cs.some((c) => c.sessionId === s.sessionId)).map((s) => toConversation(s, LOCAL))]),
+      () => showToast("Couldn’t load your chats. Restart Oryxa to try again."),
+    );
+  }, [showToast]);
+
+  /** Loads a saved chat's messages the first time it is opened. A failed load leaves it as it was, to try again. */
+  const loading = useRef(new Set<string>());
+  const loadMessages = (c: Conversation | undefined) => {
+    if (!c?.sessionId || c.messages.length || loading.current.has(c.id)) return;
+    loading.current.add(c.id);
+    loadChat(c.sessionId, c.cwd)
+      // Anything sent while it loaded stays after the saved turns.
+      .then((turns) => setChats((cs) => cs.map((x) => (x.id === c.id ? { ...x, messages: [...replayTurns(turns), ...x.messages] } : x))))
+      .catch(() => showToast("Couldn’t open this chat. Try again."))
+      .finally(() => loading.current.delete(c.id));
+  };
 
   // ---- Mock turn engine: timers per conversation patch one assistant message. ----
   const patch = (cid: string, mid: string, p: Patch) =>
@@ -227,7 +250,7 @@ export function Workspace() {
   };
 
   // ---- Navigation ----
-  const pick = (id: string) => { setCurrentId(id); setDrawer("none"); setOverlay("none"); };
+  const pick = (id: string) => { setCurrentId(id); setDrawer("none"); setOverlay("none"); loadMessages(chats.find((c) => c.id === id)); };
   const newChat = () => { setCurrentId(null); setDrawer("none"); setOverlay("none"); };
 
   useEffect(() => {
@@ -253,15 +276,23 @@ export function Workspace() {
     setChats(rest);
     setCurrentId(rest[Math.min(idx, rest.length - 1)]?.id ?? null);
     setOverlay("none");
+    const restore = () => {
+      setChats((cs) => { const next = [...cs]; next.splice(idx, 0, removed); return next; });
+      setCurrentId(removed.id);
+    };
+    const sid = removed.sessionId; // unset until the chat's first turn starts: then there is nothing saved to change
     if (verb === "archived") {
+      if (sid) archiveChat(sid).catch(() => { restore(); showToast("Couldn’t archive this chat. Try again."); });
       showToast("Chat archived", () => {
-        setChats((cs) => { const next = [...cs]; next.splice(idx, 0, removed); return next; });
-        setCurrentId(removed.id);
+        restore();
         showToast("Chat is back in your list");
+        if (sid) unarchiveChat(sid).catch(() => showToast("Couldn’t bring this chat back. Try again."));
       });
     } else {
       clear(removed.id);
-      showToast("Chat deleted");
+      cancels.current[removed.id]?.();
+      if (!sid) showToast("Chat deleted");
+      else deleteChat(sid).then(() => showToast("Chat deleted"), () => { restore(); showToast("Couldn’t delete this chat. Try again."); });
     }
   };
 
@@ -319,9 +350,11 @@ export function Workspace() {
       )}
       {overlay === "rename" && conv && (
         <RenameBar title={conv.title} onCancel={closeOverlay} onSave={(t) => {
-          setChats((cs) => cs.map((c) => (c.id === conv.id ? { ...c, title: t } : c)));
+          const retitle = (title: string) => setChats((cs) => cs.map((c) => (c.id === conv.id ? { ...c, title } : c)));
+          retitle(t);
           closeOverlay();
           showToast(`Renamed to “${t}”`);
+          if (conv.sessionId) renameChat(conv.sessionId, t).catch(() => { retitle(conv.title); showToast("Couldn’t rename this chat. Try again."); });
         }} />
       )}
       {overlay === "delete" && conv && <DeleteDialog title={conv.title} remembers={agent.kind === "cloud"} onCancel={closeOverlay} onDelete={() => removeCurrent("deleted")} />}

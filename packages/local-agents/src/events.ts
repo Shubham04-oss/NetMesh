@@ -1,6 +1,6 @@
 import { relative } from "node:path";
-import type { AccountInfo, ModelInfo, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { AgentEvent } from "@netmesh/shared";
+import type { AccountInfo, ModelInfo, SDKMessage, SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { AgentEvent, HistoryTurn, SessionSummary } from "@netmesh/shared";
 
 type Input = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -71,4 +71,34 @@ export function eventMapper(id: string, cwd: string, usingKey = false) {
     const events = toEvents(id, msg, cwd, usingKey);
     return msg.type === "assistant" && streamed.has(msg.message.id) ? events.filter((e) => e.type !== "text") : events;
   };
+}
+
+/** Tag on every session Oryxa starts, so its chat list holds only Oryxa's chats, not the user's other Claude Code sessions. */
+export const ORYXA_TAG = "oryxa";
+
+/** Oryxa's chats among Claude Code's saved sessions, newest first. Archived ones are left out. */
+export function toSessions(infos: SDKSessionInfo[]): SessionSummary[] {
+  return infos.filter((s) => s.tag === ORYXA_TAG && !s.archived)
+    .sort((a, b) => b.lastModified - a.lastModified)
+    .map((s) => ({ sessionId: s.sessionId, title: s.summary, updated: s.lastModified, cwd: s.cwd }));
+}
+
+/** A saved transcript as turns: each prompt the user typed, then the events that answered it, mapped as they were live. */
+export function toHistory(id: string, messages: SessionMessage[], cwd: string): HistoryTurn[] {
+  const turns: HistoryTurn[] = [];
+  for (const m of messages) {
+    const content = (m.message as { content?: unknown } | null)?.content;
+    if (m.type === "user") {
+      const blocks = Array.isArray(content) ? (content as { type: string; text?: string }[]) : [];
+      const prompt = typeof content === "string" ? content : blocks.every((b) => b.type === "text") ? blocks.map((b) => b.text).join("\n") : "";
+      if (prompt.trim()) {
+        if (!prompt.startsWith("[Request interrupted")) turns.push({ prompt, events: [] }); // Claude Code's note when Stop was pressed
+        continue;
+      }
+    }
+    if (!Array.isArray(content)) continue;
+    // A saved message has the live message's type and content, which is all toEvents reads.
+    turns.at(-1)?.events.push(...toEvents(id, m as unknown as SDKMessage, cwd));
+  }
+  return turns;
 }
