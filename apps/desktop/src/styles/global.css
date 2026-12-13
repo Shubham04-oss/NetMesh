@@ -30,14 +30,16 @@ a {
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* Mac controls: arrow cursor (links and text fields keep theirs), no shrink on press. */
 button {
-  cursor: pointer;
+  cursor: default;
   box-sizing: border-box;
   border: 1px solid transparent;
-  transition: scale .16s var(--press), background-color .16s ease, box-shadow .16s ease, color .16s ease;
+  transition: background-color .16s ease, box-shadow .16s ease, color .16s ease;
 }
-button:not(:disabled):active { scale: .97; }
-:focus-visible { outline: 2px solid #ffffffb3; outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--ox-focus); outline-offset: 2px; }
+/* Side panes and headers turn selection off; text fields stay editable and selectable. */
+input, textarea { -webkit-user-select: text; user-select: text; }
 p, li { text-wrap: pretty; }
 h1, h2 { text-wrap: balance; }
 textarea::placeholder { color: var(--ox-ink-faint); }

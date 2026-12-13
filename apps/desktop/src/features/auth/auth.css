@@ -29,7 +29,7 @@
   display: flex;
   background: var(--ox-page);
   color: var(--ox-ink);
-  font-family: var(--ox-font-sans);
+  font-family: var(--ox-font-ui);
   font-size: 14px;
   line-height: 1.45;
   overflow: hidden;
@@ -46,6 +46,7 @@
 }
 .ox-auth h1 {
   margin: 0;
+  font-family: var(--ox-font-sans);
   font-size: 36px;
   font-weight: 500;
   letter-spacing: -0.035em;
@@ -410,6 +411,7 @@
 }
 .ox-brand {
   position: relative;
+  font-family: var(--ox-font-sans);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -614,6 +616,7 @@
   text-align: end;
 }
 .ox-caption strong {
+  font-family: var(--ox-font-sans);
   color: #fff;
   font-size: 32px;
   font-weight: 500;

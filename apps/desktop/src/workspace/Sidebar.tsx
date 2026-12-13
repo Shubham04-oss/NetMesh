@@ -33,7 +33,6 @@ export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, o
   return (
     <nav aria-label="Sidebar" id="ws-chats" className="ws-nav">
       <div className="ws-drag" data-tauri-drag-region />
-      <span aria-hidden="true" className="ws-nav-glow" />
       <div className="ws-brand" data-tauri-drag-region>
         <Logo />
         <span className="ws-brand-name" data-tauri-drag-region>oryxa</span>

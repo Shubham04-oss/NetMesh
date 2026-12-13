@@ -2,6 +2,15 @@
 :root {
   --ox-font: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --ox-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Native Mac controls. The macOS webview zoom is 0.9, so 1 CSS px = 0.9 pt (13pt text, 28pt rows, 24pt tabs). */
+  --ox-font-ui: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --ox-text: 14.5px;
+  --ox-text-sm: 12.5px;
+  --ox-row: 31px;
+  --ox-tab: 27px;
+  --ox-radius: 7px;
+  --ox-selected: #ffffff1f;
+  --ox-focus: var(--ox-accent);
 
   --ox-ink: #ededed;
   --ox-ink-strong: #ffffff;
@@ -29,4 +38,8 @@
 
   --ease: cubic-bezier(.22, 1, .36, 1);
   --press: cubic-bezier(.2, .8, .2, 1);
+}
+/* The user's system accent colour (System Settings > Appearance) where the webview exposes it. */
+@supports (color: AccentColor) {
+  :root { --ox-focus: AccentColor; }
 }
