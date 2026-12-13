@@ -1,9 +1,9 @@
 // Local agent sidecar: reads AgentRequest lines on stdin, writes AgentEvent lines on stdout.
 import { tmpdir } from "node:os";
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { archiveSession, deleteSession, getSessionMessages, listSessions, query, renameSession, tagSession, unarchiveSession } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent, AgentRequest } from "@netmesh/shared";
 import { workspaceAgent, workspaceOptions } from "./index";
-import { eventMapper, toStatus } from "./events";
+import { eventMapper, ORYXA_TAG, toHistory, toSessions, toStatus } from "./events";
 import { findClaude } from "./claude-path";
 
 const running = new Map<string, AbortController>();
@@ -14,6 +14,7 @@ async function ask({ id, prompt, cwd, sessionId, apiKey, model, effort }: Extrac
   if (!claude) return emit({ id, type: "error", message: "Claude Code isn't installed. Install it from claude.com/claude-code, sign in once, then try again." });
   const abortController = new AbortController();
   running.set(id, abortController);
+  let started: string | undefined;
   try {
     const turn = workspaceAgent(prompt, cwd, {
       resume: sessionId,
@@ -30,6 +31,7 @@ async function ask({ id, prompt, cwd, sessionId, apiKey, model, effort }: Extrac
     }, { once: true });
     const toEvents = eventMapper(id, cwd, !!apiKey);
     for await (const msg of turn) {
+      if (msg.type === "system" && msg.subtype === "init") started = msg.session_id;
       if (abortController.signal.aborted) continue; // the app already showed the stop
       for (const e of toEvents(msg)) emit(e);
     }
@@ -37,6 +39,9 @@ async function ask({ id, prompt, cwd, sessionId, apiKey, model, effort }: Extrac
     if (!abortController.signal.aborted) emit({ id, type: "error", message: err instanceof Error ? err.message : String(err) });
   } finally {
     running.delete(id);
+    // Marks the chat as Oryxa's so the chat list shows it. After the turn, when its transcript exists; a failed turn may have none.
+    // ponytail: a chat whose first turn never ends (the app quit mid-turn) stays untagged and out of the list.
+    if (started && started !== sessionId) await tagSession(started, ORYXA_TAG).catch(() => {});
   }
 }
 
@@ -63,6 +68,28 @@ async function status({ id, apiKey }: Extract<AgentRequest, { type: "status" }>)
   }
 }
 
+/** Answers a request about saved chats with `work`'s event, or with its error. */
+async function answer(id: string, work: () => Promise<AgentEvent>) {
+  try {
+    emit(await work());
+  } catch (err) {
+    emit({ id, type: "error", message: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+function sessions(req: Extract<AgentRequest, { type: "sessions" | "history" | "rename" | "archive" | "unarchive" | "delete" }>) {
+  const { id } = req;
+  const ok = (): AgentEvent => ({ id, type: "ok" });
+  switch (req.type) {
+    case "sessions": return answer(id, async () => ({ id, type: "sessions", sessions: toSessions(await listSessions()) }));
+    case "history": return answer(id, async () => ({ id, type: "history", turns: toHistory(id, await getSessionMessages(req.sessionId), req.cwd ?? "/") }));
+    case "rename": return answer(id, () => renameSession(req.sessionId, req.title).then(ok));
+    case "archive": return answer(id, () => archiveSession(req.sessionId).then(ok));
+    case "unarchive": return answer(id, () => unarchiveSession(req.sessionId).then(ok));
+    case "delete": return answer(id, () => deleteSession(req.sessionId).then(ok));
+  }
+}
+
 let buf = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk: string) => {
@@ -76,6 +103,7 @@ process.stdin.on("data", (chunk: string) => {
     if (req.type === "ask") void ask(req);
     else if (req.type === "cancel") running.get(req.id)?.abort();
     else if (req.type === "status") void status(req);
+    else void sessions(req);
   }
 });
 process.stdin.on("end", () => process.exit(0)); // the app quit
