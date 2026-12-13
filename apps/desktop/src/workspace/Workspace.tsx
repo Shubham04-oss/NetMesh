@@ -13,6 +13,9 @@ import { ApiKeyDialog } from "./ApiKeyDialog";
 import { Settings as SettingsSheet, type SettingsTab } from "./settings/Settings";
 import { AgentTab } from "./settings/AgentTab";
 import { AccountTab } from "./settings/AccountTab";
+import { ClaudeTab } from "./settings/ClaudeTab";
+import { LimitHint } from "./LimitHint";
+import { limitHint, type Limit } from "../lib/usage";
 import { BUSY, type TurnActions } from "./Turn";
 import { applyAgentEvent } from "./agentTurn";
 import { archiveChat, askLocalAgent, deleteChat, listChats, loadChat, localAgentStatus, localAgentsAvailable, pickFolder, renameChat, revealFile, unarchiveChat } from "../lib/native/agent";
@@ -80,6 +83,8 @@ export function Workspace() {
     if (localAgentsAvailable()) localAgentStatus().then(setStatus, (e: unknown) => setStatus({ error: e instanceof Error ? e.message : String(e) }));
   }, []);
   useEffect(checkStatus, [checkStatus]);
+  // The Claude plan's latest rate limit, from the local agent's turns: the hint above the composer.
+  const [limit, setLimit] = useState<Limit | null>(null);
   const blocker: Blocker | null = !status ? null : "error" in status ? "error" : !status.installed ? "install" : !status.billing ? "signin" : null;
   // Coming back from Terminal or the installer: check again so the fix shows up without a click.
   useEffect(() => {
@@ -140,8 +145,15 @@ export function Workspace() {
   const runAgent = (cid: string, mid: string, prompt: string, cwd: string, opts: { sessionId?: string; model?: string; effort?: Effort }) => {
     cancels.current[cid]?.();
     patch(cid, mid, { phase: "thinking", live: true, started: Date.now(), steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined, prompt });
+    let rejected: Limit | undefined;
     cancels.current[cid] = askLocalAgent(prompt, cwd, opts, (e) => {
       if (e.type === "session") setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, sessionId: e.sessionId } : c)));
+      else if (e.type === "limit") { rejected = e.status === "rejected" ? e : undefined; setLimit(e); }
+      // Out of plan usage: the error says what the hint says, not Claude Code's own text.
+      else if (e.type === "error" && rejected) {
+        const message = limitHint(rejected, agent.name) ?? e.message;
+        patch(cid, mid, (m) => applyAgentEvent(m, { ...e, message }));
+      }
       else patch(cid, mid, (m) => applyAgentEvent(m, e));
     });
   };
@@ -323,6 +335,8 @@ export function Workspace() {
               onInstall={() => void openExternal("https://claude.com/claude-code")} onUseKey={() => setOverlay("key")}
               onChooseFolder={() => void chooseDefaultFolder()} onCheck={checkStatus} />
           )} toolsOn={AGENT_TOOLS.length}
+          hint={agentId === LOCAL && <LimitHint limit={limit} agentName={agent.name}
+            onUseKey={status && "billing" in status && status.billing === "plan" ? () => setOverlay("key") : undefined} />}
           actionsFor={actionsFor} onSend={send} onStop={stop} onOptions={() => setOverlay("menu")}
           onTools={() => { setTab("tools"); showActivity(); }}
           onExpand={() => { setNavOpen(true); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-brand .ws-icon-btn")?.focus()); }}
@@ -371,11 +385,11 @@ export function Workspace() {
           onClose={() => { setSheet(null); requestAnimationFrame(() => sheetOpener.current?.focus()); }}
           panels={{
             agent: <AgentTab settings={settings} onChange={updateSettings} models={models} onChooseFolder={localAgentsAvailable() ? chooseDefaultFolder : undefined} />,
-            claude: null, // slice C mounts ClaudeTab here
+            claude: <ClaudeTab agentName={agent.name} onKeyChange={(msg) => { showToast(msg); checkStatus(); }} />,
             account: <AccountTab />,
           }} />
       )}
-      {overlay === "key" && <ApiKeyDialog onClose={() => setOverlay("none")} onDone={(t) => { showToast(t); checkStatus(); }} />}
+      {overlay === "key" && <ApiKeyDialog agentName={agent.name} onClose={() => setOverlay("none")} onDone={(t) => { showToast(t); checkStatus(); }} />}
       {toast && <Toast text={toast.text} onUndo={toast.undo} />}
     </div>
   );

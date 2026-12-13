@@ -102,6 +102,9 @@ export const archiveChat = (sessionId: string) => call({ type: "archive", sessio
 export const unarchiveChat = (sessionId: string) => call({ type: "unarchive", sessionId }, "ok");
 export const deleteChat = (sessionId: string) => call({ type: "delete", sessionId }, "ok");
 
+/** How much of the Claude plan's 5-hour and weekly limits is used, with the saved API key. No `windows` when plan limits don't apply. */
+export const localAgentUsage = () => loadApiKey().then((apiKey) => call({ type: "usage", apiKey: apiKey ?? undefined }, "usage"));
+
 /** Folder picker for the folder a local agent works in. */
 export async function pickFolder(): Promise<string | null> {
   const dir = await open({ directory: true, title: "Choose a folder for the agent" });

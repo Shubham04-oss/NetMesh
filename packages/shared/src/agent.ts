@@ -18,7 +18,9 @@ export type AgentRequest =
   | { type: "history"; id: string; sessionId: string; cwd?: string }
   /** Changes to a saved chat. Each is answered by one "ok" event. */
   | { type: "rename"; id: string; sessionId: string; title: string }
-  | { type: "archive" | "unarchive" | "delete"; id: string; sessionId: string };
+  | { type: "archive" | "unarchive" | "delete"; id: string; sessionId: string }
+  /** Claude plan usage for the meter in Settings. Answered by one "usage" event; sends nothing to the model. */
+  | { type: "usage"; id: string; apiKey?: string };
 
 /** One saved chat. `updated`: last change, in ms since the epoch. */
 export type SessionSummary = { sessionId: string; title: string; updated: number; cwd?: string };
@@ -53,7 +55,11 @@ export type AgentEvent =
   /** After a finished turn: how full the model's context window is, in tokens. */
   | { id: string; type: "context"; used: number; max: number }
   /** After a finished turn: prompts the user might send next (at most 3). */
-  | { id: string; type: "suggestions"; items: string[] };
+  | { id: string; type: "suggestions"; items: string[] }
+  /** Answer to a "usage" request. `used` is a percentage (0–100), `resetsAt` epoch ms. No `windows`: plan limits don't apply or aren't known, so hide the meter. */
+  | { id: string; type: "usage"; windows?: { kind: "five_hour" | "seven_day"; used: number; resetsAt?: number }[] }
+  /** During an ask: the Claude plan's rate limit changed. `window` is Claude Code's rateLimitType ("five_hour", "seven_day", …). Units as in "usage". */
+  | { id: string; type: "limit"; status: "allowed" | "allowed_warning" | "rejected"; window: string; used?: number; resetsAt?: number };
 
 /** POST /agents/atlas/chat body. The reply streams back as AgentEvent lines (application/x-ndjson). */
 export type CloudChatRequest = { id: string; messages: { role: "user" | "assistant"; content: string }[] };
