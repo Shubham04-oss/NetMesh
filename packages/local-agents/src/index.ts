@@ -33,6 +33,7 @@ export function workspaceOptions(cwd: string, extra: WorkspaceExtra = {}): Optio
     ...(extra.model ? { model: extra.model } : {}),
     ...(extra.effort ? { effort: extra.effort } : {}),
     includePartialMessages: true, // the reply streams to the app as it is written
+    promptSuggestions: true, // a likely next question arrives after the result, shown as a follow-up
     pathToClaudeCodeExecutable: extra.pathToClaudeCodeExecutable,
     // Allowed because the sidecar's own environment already reaches Claude Code; a caller-set env grants nothing new.
     ...(extra.env ? { env: extra.env } : {}),

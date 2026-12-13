@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { AgentEvent, AgentRequest } from "@netmesh/shared";
 
 // Speaks just enough of Claude Code's stream-json protocol, keeps "working" until it is signalled, and logs what it gets.
-// With FAKE_DONE it instead saves a transcript, finishes the turn and exits once its input ends.
+// With FAKE_DONE it instead saves a transcript, finishes the turn (then answers the context request with a suggestion) and exits once its input ends.
 const SID = "11111111-1111-4111-8111-111111111111";
 const FAKE = `#!${process.execPath}
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -24,13 +24,20 @@ process.stdin.on("data", (c) => {
     const ok = (response) => out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
     if (m.type === "control_request" && m.request.subtype === "initialize") ok({ claude_code_version: "99.0.0", commands: [], models: [] });
     if (m.type === "control_request" && m.request.subtype === "interrupt") { log("interrupt"); ok({}); tool(99); } // a late message the app must not see
+    if (m.type === "control_request" && m.request.subtype === "get_context_usage") {
+      ok({ totalTokens: 42000, maxTokens: 100000, categories: [] });
+      out({ type: "prompt_suggestion", suggestion: "Which file sets the port?", session_id: "${SID}", uuid: "u7" });
+      out({ type: "system", subtype: "session_state_changed", state: "idle", sdk_host_only: true, session_id: "${SID}", uuid: "u8" });
+    }
     if (m.type === "user") {
+      if (process.env.FAKE_DONE) out({ type: "system", subtype: "session_state_changed", state: "running", sdk_host_only: true, session_id: "${SID}", uuid: "u5" });
       out({ type: "system", subtype: "init", session_id: "${SID}", uuid: "u0" });
       if (!process.env.FAKE_DONE) { tool(1); continue; }
       const dir = process.env.CLAUDE_CONFIG_DIR + "/projects/-w";
       mkdirSync(dir, { recursive: true });
       writeFileSync(dir + "/${SID}.jsonl", JSON.stringify({ type: "user", sessionId: "${SID}", uuid: "a1", parentUuid: null, cwd: "/w",
         timestamp: "2026-12-01T10:00:00Z", message: { role: "user", content: "hi" } }) + "\\n");
+      out({ type: "assistant", session_id: "${SID}", parent_tool_use_id: null, uuid: "u6", message: { id: "msg1", role: "assistant", content: [{ type: "text", text: "Port 8080." }] } });
       out({ type: "result", subtype: "success", is_error: false, num_turns: 1, duration_ms: 5, result: "", session_id: "${SID}", uuid: "u9" });
     }
   }
@@ -166,4 +173,16 @@ test("lists, loads, renames, archives, unarchives and deletes saved chats", asyn
   expect(await ask(t, { type: "sessions", id: "l5" })).toMatchObject({ sessions: [] });
   // A chat that's gone answers with an error, not silence.
   expect(await ask(t, { type: "delete", id: "d2", sessionId: A })).toMatchObject({ id: "d2", type: "error" });
+}, 15_000);
+
+test("after a finished turn, reports how full the context is and the suggested next prompt", async () => {
+  const { dir, events, send } = start({ FAKE_DONE: "1" });
+  send({ type: "ask", id: "a1", prompt: "where is the port set?", cwd: dir });
+  await until(() => events.some((e) => e.type === "suggestions"));
+  expect(events.filter((e) => e.type !== "session")).toEqual([
+    { id: "a1", type: "text", text: "Port 8080." },
+    { id: "a1", type: "done", turns: 1, ms: 5 },
+    { id: "a1", type: "context", used: 42000, max: 100000 },
+    { id: "a1", type: "suggestions", items: ["Which file sets the port?"] },
+  ]);
 }, 15_000);

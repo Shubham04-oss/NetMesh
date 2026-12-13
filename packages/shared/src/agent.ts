@@ -49,7 +49,11 @@ export type AgentEvent =
       signedIn?: boolean; email?: string; organization?: string; plan?: string; billing?: "plan" | "apiKey";
       /** Models this Claude Code offers, its default first; `efforts` when the model takes an effort level. */
       models?: { value: string; name: string; description: string; efforts?: Effort[] }[];
-    };
+    }
+  /** After a finished turn: how full the model's context window is, in tokens. */
+  | { id: string; type: "context"; used: number; max: number }
+  /** After a finished turn: prompts the user might send next (at most 3). */
+  | { id: string; type: "suggestions"; items: string[] };
 
 /** POST /agents/atlas/chat body. The reply streams back as AgentEvent lines (application/x-ndjson). */
 export type CloudChatRequest = { id: string; messages: { role: "user" | "assistant"; content: string }[] };

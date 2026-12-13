@@ -26,6 +26,9 @@ test("maps text, tool use, tool results and results", () => {
     .toEqual([{ id: "1", type: "error", message: "Invalid API key" }]);
   expect(toEvents("1", m({ type: "result", subtype: "error_max_turns", errors: [] }), "/w"))
     .toEqual([{ id: "1", type: "error", message: "error_max_turns" }]);
+  expect(toEvents("1", m({ type: "prompt_suggestion", suggestion: " Which file sets the port? " }), "/w"))
+    .toEqual([{ id: "1", type: "suggestions", items: ["Which file sets the port?"] }]);
+  expect(toEvents("1", m({ type: "prompt_suggestion", suggestion: "  " }), "/w")).toEqual([]);
 });
 
 test("explains sign-in failures instead of showing Claude Code's text", () => {

@@ -1,0 +1,6 @@
+/* Slice D: context meter in the composer toolbar. */
+.ctx-meter { margin-inline-start: auto; display: grid; place-items: center; width: 28px; height: 36px; color: var(--ox-ink-muted); }
+.ctx-meter[data-high] { color: var(--ox-needs); }
+.ctx-meter circle { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ctx-meter .ctx-track { opacity: .25; }
+.ctx-meter + .ws-send { margin-inline-start: 2px; } /* Send normally takes the auto margin; the ring sits right next to it */

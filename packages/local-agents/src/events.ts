@@ -37,6 +37,7 @@ export function toEvents(id: string, msg: SDKMessage, cwd: string, usingKey = fa
     return msg.message.content.flatMap((b): AgentEvent[] =>
       b.type === "tool_result" ? [{ id, type: "tool_done", toolId: b.tool_use_id, ok: !b.is_error }] : []);
   }
+  if (msg.type === "prompt_suggestion") return msg.suggestion.trim() ? [{ id, type: "suggestions", items: [msg.suggestion.trim()] }] : [];
   if (msg.type === "result") {
     if (msg.subtype === "success" && !msg.is_error) return [{ id, type: "done", turns: msg.num_turns, ms: msg.duration_ms }];
     const detail = msg.subtype === "success" ? msg.result : ("errors" in msg ? msg.errors?.join("; ") : "") || msg.subtype;
