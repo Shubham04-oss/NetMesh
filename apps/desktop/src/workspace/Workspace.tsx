@@ -22,10 +22,14 @@ import type { Effort } from "@netmesh/shared";
 import { useAuth } from "../features/auth";
 import { askAtlas, toCloudMessages } from "./cloud";
 import type { AgentEvent } from "@netmesh/shared";
+import { COMMANDS } from "../lib/commands";
+import { showContextMenu, useCommands } from "../lib/native/menu";
 
 const LOCAL = "workspace-reader";
 /** Matches Workspace.css: at this width and up the activity panel docks beside the chat; below it, it is a drawer. */
 const DOCKED_ASIDE = "(min-width: 1101px)";
+/** Matches Workspace.css: at this width and below the sidebar is a drawer. */
+const NARROW = "(max-width: 860px)";
 
 type Overlay = "none" | "menu" | "rename" | "delete" | "search" | "key" | "account";
 type ToastState = { text: string; undo?: () => void } | null;
@@ -47,7 +51,7 @@ export function Workspace() {
   const [asideDocked, setAsideDocked] = useState(() => matchMedia(DOCKED_ASIDE).matches);
   // Crossing a layout breakpoint closes any drawer, so it doesn't pop open in a layout where it wasn't opened.
   useEffect(() => {
-    const queries = [matchMedia(DOCKED_ASIDE), matchMedia("(max-width: 860px)")];
+    const queries = [matchMedia(DOCKED_ASIDE), matchMedia(NARROW)];
     const onChange = () => { setAsideDocked(queries[0].matches); setDrawer("none"); };
     queries.forEach((q) => q.addEventListener("change", onChange));
     return () => queries.forEach((q) => q.removeEventListener("change", onChange));
@@ -226,12 +230,7 @@ export function Workspace() {
   const newChat = () => { setCurrentId(null); setDrawer("none"); setOverlay("none"); };
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); setOverlay((o) => (o === "search" ? "none" : "search")); }
-      else if (mod && e.key.toLowerCase() === "n") { e.preventDefault(); newChat(); }
-      else if (e.key === "Escape" && drawer !== "none") setDrawer("none");
-    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && drawer !== "none") setDrawer("none"); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [drawer]);
@@ -240,13 +239,12 @@ export function Workspace() {
   const optionsReturn = () => document.querySelector<HTMLElement>(".ws-more")?.focus();
   const closeOverlay = () => { setOverlay("none"); requestAnimationFrame(optionsReturn); };
 
-  const removeCurrent = (verb: "archived" | "deleted") => {
-    if (!conv) return;
-    const idx = chats.findIndex((c) => c.id === conv.id);
-    const removed = conv;
-    const rest = chats.filter((c) => c.id !== conv.id);
-    setChats(rest);
-    setCurrentId(rest[Math.min(idx, rest.length - 1)]?.id ?? null);
+  const removeCurrent = (verb: "archived" | "deleted", removed = conv) => {
+    if (!removed) return;
+    const idx = chats.findIndex((c) => c.id === removed.id);
+    const rest = chats.filter((c) => c.id !== removed.id);
+    setChats((cs) => cs.filter((c) => c.id !== removed.id));
+    setCurrentId((cur) => (cur !== removed.id ? cur : rest[Math.min(idx, rest.length - 1)]?.id ?? null));
     setOverlay("none");
     const restore = () => {
       setChats((cs) => { const next = [...cs]; next.splice(idx, 0, removed); return next; });
@@ -269,13 +267,39 @@ export function Workspace() {
 
   const openFile = (path: string) => void revealFile(path).catch(() => showToast("Couldn’t show that file in Finder"));
 
+  // ---- Menu bar, keyboard shortcuts and right-click menus (lib/commands) ----
+  const sidebarShown = matchMedia(NARROW).matches ? drawer === "chats" : navOpen;
+  const activityShown = asideDocked ? asideOpen : drawer === "activity";
+  const toggleSidebar = () => (matchMedia(NARROW).matches ? setDrawer((d) => (d === "chats" ? "none" : "chats")) : setNavOpen((o) => !o));
+  const toggleActivity = () => (asideDocked ? setAsideOpen((o) => !o) : setDrawer((d) => (d === "activity" ? "none" : "activity")));
+  useCommands({
+    newChat,
+    chooseFolder: localAgentsAvailable() && (() => void changeFolder()),
+    search: () => setOverlay((o) => (o === "search" ? "none" : "search")),
+    toggleSidebar,
+    toggleActivity,
+    stop: busy && stop,
+    rename: conv && (() => setOverlay("rename")),
+    archive: conv && (() => removeCurrent("archived")),
+    delete: conv && (() => setOverlay("delete")),
+  }, {
+    toggleSidebar: sidebarShown ? "Hide Sidebar" : "Show Sidebar",
+    toggleActivity: activityShown ? "Hide Activity" : "Show Activity",
+  });
+  const chatMenu = (c: Conversation, e: React.MouseEvent) => showContextMenu(e, [
+    { label: COMMANDS.rename.label, action: () => { pick(c.id); setOverlay("rename"); } },
+    { label: COMMANDS.archive.label, action: () => removeCurrent("archived", c) },
+    "separator",
+    { label: COMMANDS.delete.label, action: () => { pick(c.id); setOverlay("delete"); } },
+  ]);
+
   const modal = overlay !== "none";
   return (
     <div className="ws" data-drawer={drawer} data-nav={navOpen ? "open" : "closed"} data-aside={asideOpen ? "open" : "closed"}>
       <div className="ws-panes" style={{ display: "contents" }} aria-hidden={modal || undefined} inert={modal || undefined}>
         <Sidebar
           agent={agent} chats={chats} currentId={currentId} needsYou={needsYou} userName={displayName(user)}
-          onPick={pick} onNew={newChat} onSearch={() => setOverlay("search")} onAccount={() => setOverlay("account")}
+          onPick={pick} onChatMenu={chatMenu} onNew={newChat} onSearch={() => setOverlay("search")} onAccount={() => setOverlay("account")}
           onCollapse={() => { setNavOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-expand")?.focus()); }}
           onClose={() => setDrawer("none")}
         />
@@ -291,8 +315,8 @@ export function Workspace() {
           actionsFor={actionsFor} onSend={send} onStop={stop} onOptions={() => setOverlay("menu")}
           onTools={() => { setTab("tools"); showActivity(); }}
           onExpand={() => { setNavOpen(true); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-brand .ws-icon-btn")?.focus()); }}
-          asideOpen={asideDocked ? asideOpen : drawer === "activity"}
-          onToggleAside={() => (asideDocked ? setAsideOpen((o) => !o) : setDrawer((d) => (d === "activity" ? "none" : "activity")))}
+          asideOpen={activityShown}
+          onToggleAside={toggleActivity}
           onOpenDrawer={setDrawer} drawer={drawer}
         />
         <ActivityPanel

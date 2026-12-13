@@ -2,9 +2,7 @@
 import type { User } from "@netmesh/shared";
 import type { Agent, Conversation } from "./mock";
 import { ChatIcon, ChevronDown, CloseIcon, Logo, SearchIcon, SidebarIcon } from "./icons";
-
-const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-export const MOD = isMac ? "⌘" : "Ctrl+";
+import { isMac, MOD } from "../lib/commands";
 
 const WORKSPACE = "Personal workspace"; // static until the server has workspaces
 
@@ -14,13 +12,15 @@ export function displayName(user: User | null): string {
   return name || user?.email || "You";
 }
 
-export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, onNew, onSearch, onAccount, onCollapse, onClose }: {
+export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, onChatMenu, onNew, onSearch, onAccount, onCollapse, onClose }: {
   agent: Agent;
   chats: Conversation[];
   currentId: string | null;
   needsYou: (c: Conversation) => boolean;
   userName: string;
   onPick: (id: string) => void;
+  /** Right-click on a chat. */
+  onChatMenu?: (c: Conversation, e: React.MouseEvent) => void;
   onNew: () => void;
   onSearch: () => void;
   onAccount: () => void;
@@ -65,7 +65,8 @@ export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, o
             <ul className="ws-group" aria-labelledby={`grp-${g.label}`}>
               {g.items.map((c) => (
                 <li key={c.id}>
-                  <button type="button" className="row ws-chat" aria-current={c.id === currentId ? "page" : undefined} title={c.title} onClick={() => onPick(c.id)}>
+                  <button type="button" className="row ws-chat" aria-current={c.id === currentId ? "page" : undefined} title={c.title} onClick={() => onPick(c.id)}
+                    onContextMenu={onChatMenu && ((e) => onChatMenu(c, e))}>
                     <span className="ws-chat-title">{c.title}</span>
                     {needsYou(c) && <span className="ws-chat-needs">Needs you</span>}
                   </button>
