@@ -144,7 +144,9 @@ Each decision names the options, the pick, and what it costs.
   1. **Claude Code's own settings**, through the `settings` option (the `--settings` flag tier):
      - `blockReadsOutsideWorkingDirectories: true` and `blockWritesOutsideWorkingDirectories: true`. "No allow rule lifts it." With the sandbox on, sandboxed shell commands are also refused reads outside the folder.
      - In ask mode, `sandbox.filesystem.denyRead: ["~"]` plus `allowRead: [<folder>]`, as a backup for Bash. This closes the read gap #35 left open.
-     - `credentials.preset` stays `"standard"`, so SSH, AWS, gcloud and Claude Code's own tokens are hidden from commands.
+     - `credentials.preset` stays `"standard"`, so the credential stores in their usual places (SSH, AWS, gcloud, Claude Code's sign-in files) are hidden from commands.
+     - **Folder rule:** the runtime refuses a folder that is the home folder, or contains one of those stores. `allowRead` beats `denyRead`, so `allowRead: [<folder>]` would otherwise open them again.
+     - **Not covered:** the macOS Keychain. An approved command could run `security` to ask the Keychain for an item. macOS then asks the user before handing it over, and the approval card shows the exact command, but no Oryxa layer blocks it. Listed under Risks.
   2. **Our `PreToolUse` hook and `canUseTool`** (`confine.ts`). They stay as defence in depth, and they're the approval gate.
   3. **`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`** in env. It stops the user's per-folder memory loading. `strictMcpConfig: true` already keeps claude.ai connectors out.
   4. **Managed policy on the Mac.** We keep it: IT's MDM or managed settings still apply, and that is correct.
@@ -154,7 +156,12 @@ Each decision names the options, the pick, and what it costs.
   - Their built-in tools don't go through us. They're confined only by the agent's own sandbox flags and by the `session/request_permission` calls we answer.
   - They report `confinement: "agent"`. Read-only, with every permission asked, is their default.
 - **Cost:** only Claude is fully enforced by Oryxa. The level is in the protocol, so a later UI can say so plainly.
-- **Residual gaps** (from #6): a symlink swapped between check and read (TOCTOU), and hard links. The Claude Code settings in layer 1 narrow these, because Claude Code checks at the moment of access. We don't claim to close them.
+- **Residual gaps** (from #6):
+  - a symlink swapped between check and read (TOCTOU);
+  - hard links to files outside the folder;
+  - searches over the whole folder walking into symlinked folders. Claude Code's Glob and Grep skip them today, but nothing of ours enforces it.
+
+  The Claude Code settings in layer 1 narrow these, because Claude Code checks at the moment of access. We don't claim to close them.
 
 ### D6. Transcripts stay in each agent's store; Oryxa keeps a thin chat index
 
@@ -179,11 +186,17 @@ Each decision names the options, the pick, and what it costs.
 
 - **Today:** each turn runs `query({ prompt: string, resume })`. That starts Claude Code, loads the transcript, answers and exits.
 - **Picked:** each open chat keeps one `Query` in streaming-input mode (`streamInput`), and each turn is a message on it.
-  - One spare process waits from `prewarm()`, ready to be claimed by the next chat.
   - `status` and `usage` run on a warm process instead of starting one (`idle()` goes away).
   - Idle chats close after 10 minutes.
-  - At most 3 warm chat processes on a Mac: the SDK puts a parked process at about 230–260 MB.
-  - Model and effort changes use `setModel` on the live process. A change to access or folder closes it and starts a fresh one, because the lock-down is fixed at start.
+  - At most 3 warm chat processes on a Mac.
+  - On the live process, a model change uses `setModel`, and an effort change uses `applyFlagSettings({ effortLevel })`.
+  - A change to access, folder or credential closes the process and starts a fresh one. The lock-down, the tools and the process's env (including `ANTHROPIC_API_KEY`) are all fixed at start.
+- **A spare process (`prewarm()`, alpha):** only if RT-8's measurements show it pays.
+  - A spare fixes its env, hooks, `canUseTool`, tools and MCP servers when it starts. A claim can only add the folder, the model and three named env vars; `ANTHROPIC_API_KEY` isn't one of them.
+  - So one spare serves one combination: read-only access with the current credential, the most common one.
+  - Our hook and `canUseTool` must look up the chat's folder when they're called, instead of capturing it when the options are built (today's `workspaceOptions` captures it).
+  - Signing out or changing the credential closes the spare.
+- **Memory:** the SDK puts a *parked, idle* process at about 230–260 MB. A working chat uses more, and grows with the length of the session. RT-8 measures the real figure before the cap is settled.
 - **Cost:** more memory while chats are open, and a lifecycle to manage: crash restart, a turn queued while one runs, and the Mac sleeping. The state machine:
 
 ```
@@ -228,7 +241,7 @@ type ModelAccessKind = "claude-plan" | "anthropic-key" | "bedrock" | "vertex" | 
 agent?: AgentId;
 credential?: { kind: ModelAccessKind; secret?: string; ref?: string; env?: Record<string, string> };
 //   Mac: secret (from the Keychain); cloud: ref only. env carries non-secret settings (AWS_REGION, ANTHROPIC_BASE_URL, …).
-budgetUsd?: number;                       // the SDK's maxBudgetUsd, for key users
+budgetUsd?: number;                       // the chat's spending limit, for key users (enforced by the runtime, see RT-11)
 chatId?: string;                          // the index entry (D6)
 
 // "approval" gains, and "approve" gains a decision (allow: boolean stays, as v1)
@@ -240,10 +253,12 @@ source?: "builtin" | "mcp"; server?: string; readOnly?: boolean;
 code?: "not_installed" | "too_old" | "signed_out" | "bad_credential" | "rate_limited" | "budget"
      | "sandbox_unavailable" | "agent_crashed" | "policy" | "internal";
 // "done" gains
-costUsd?: number;
+costUsd?: number;                         // this turn only: the change in the SDK's total_cost_usd, which counts from query() start
 // every event, on the cloud transport
 seq?: number;
 ```
+
+- Spending limits are the runtime's job, not `maxBudgetUsd`'s. In a warm session, `maxBudgetUsd` is fixed when the process starts and counts everything since then. Instead, the runtime adds up each turn's `costUsd` and stops the turn (`interrupt`, error code `budget`) once the chat's limit is passed. `maxBudgetUsd` stays as a hard ceiling per process.
 
 - `allowForChat` maps to Codex's `acceptForSession`, to ACP's permission options, and for Claude to a session-scoped `PermissionUpdate`. Whether any UI offers it is the UI plan's call.
 
@@ -252,7 +267,7 @@ seq?: number;
 - **The runtime's side:**
   - Built-in tools stay per agent, and the access level decides them.
   - Remote tools arrive as MCP servers over Streamable HTTP, attached per turn:
-    - Claude: `query.setMcpServers` (D7 keeps the process warm). Delivery is `'initialize'` by default, which keeps tokens off the command line; that was the worry in the connect-apps plan, and it needs Claude Code 2.1.326 or newer.
+    - Claude: `query.setMcpServers` on the warm process (D7). It goes over the control channel, so tokens never reach the command line, which is how the connect-apps plan avoids `ps`. Servers that must exist from the first message can go in the `mcpServers` option instead. Its default delivery (`'initialize'`) also keeps them off the command line, but needs Claude Code 2.1.326 or newer (RT-4's minimum).
     - ACP: the `mcpServers` of `session/new`.
     - Codex: `mcp_servers` config overrides.
   - Tool names stay `mcp__<server>__<tool>`.
@@ -343,7 +358,7 @@ seq?: number;
   - The sidecar ships inside the app bundle, so the app and the runtime always speak the same protocol version.
   - Users' CLIs update on their own schedule, so each driver checks a minimum version.
   - The `hello`/`ready` handshake catches a mismatch between the app and the runtime in development.
-- **Memory and battery:** at most 3 warm processes plus a spare (D7). The Mac sleeping closes warm processes; the next turn starts them again.
+- **Memory and battery:** at most 3 warm processes, plus a spare only if it pays (D7). The Mac sleeping closes warm processes; the next turn starts them again.
 
 ## Web specifics (second target, kept unblocked)
 
@@ -371,12 +386,12 @@ Ordered for the Mac first. Each milestone ends with the install-and-check on Shu
 | **M0** | Harden what ships | Mac | Auto memory is off. Bash can't read outside the folder. `hello`/`ready` and Zod checks are in. The ORY-351 gate is in place. A notarized test build runs the sidecar. |
 | **M1** | Runtime core and the Claude driver | Mac | Today's behaviour runs through `ClaudeDriver` behind the driver interface, with warm sessions, the chat index, more ways to pay (key, Bedrock, Vertex, Foundry, gateway), Keychain namespaces and spend limits. |
 | **M2** | Bring your own agents | Mac | Codex runs through app-server on an OpenAI key and, with a SIWC client ID, on a ChatGPT plan. Gemini CLI and one more ACP agent run with their own keys. Every agent reports its capabilities and confinement. |
-| **M3** | Tools contract | Mac (parallel with M2) | Remote MCP servers from Session B attach per turn on all three drivers, with registry-driven approvals. Oryxa memory works as an MCP server. |
+| **M3** | Tools contract | Mac (Claude part parallel with M2) | Remote MCP servers from Session B attach per turn with registry-driven approvals, and Oryxa memory works as an MCP server. Claude first; Codex and ACP as soon as their M2 drivers land. |
 | — | **Mac launch-ready** | | M0–M2 done, ORY-336 notarized, ORY-351 decided. |
 | **M4** | Cloud host | Web | The same core runs in Session B's container behind a WebSocket: Claude on API credentials, `SessionStore` into Session B's storage, chats listed from the cloud index. |
 | **M5** | Later | Both | The Mac app also uses cloud agents (long tasks while the laptop sleeps), Codex in the cloud, subagents under the same lock-down, Windows and Linux sandboxing. |
 
-M3 depends on Session B's broker (ORY-354) and can slip without touching M0–M2. M4 starts only once the Mac is launch-ready, unless Session B's containers are ready earlier and someone is free.
+M3's Claude part depends only on Session B's broker (ORY-354) and M1, and can slip without touching M0–M2. Its Codex and ACP parts follow RT-13 and RT-15. M4 starts only once the Mac is launch-ready, unless Session B's containers are ready earlier and someone is free.
 
 ## Proposed Linear tickets
 
@@ -385,23 +400,24 @@ Project "Oryxa Desktop", team ORY. IDs come when they're filed. Sizes: S is a da
 | Ticket | Milestone | Size | Depends on | Done when |
 |---|---|---|---|---|
 | **RT-1** Close ORY-332's leftover: turn off the user's auto memory | M0 | S | — | `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` is set for every query, and a sidecar test checks the env that reaches Claude Code. |
-| **RT-2** Close ORY-331's leftover: Claude Code's own read and write limits, plus sandbox read limits for Bash | M0 | M | — | `blockReads/WritesOutsideWorkingDirectories` and `filesystem.denyRead`/`allowRead` reach `--settings` (test). On a Mac, an approved `cat` of a file outside the folder fails, and one inside works. |
-| **RT-3** Protocol v2 groundwork: Zod schemas, `hello`/`ready`, error codes | M0 | M | — | Both ends check every line. v1 messages still pass. Unknown lines are dropped with a log, not a crash. |
+| **RT-2** Close ORY-331's leftover: Claude Code's own read and write limits, plus sandbox read limits for Bash | M0 | M | — | `blockReads/WritesOutsideWorkingDirectories` and `filesystem.denyRead`/`allowRead` reach `--settings` (test). The home folder, and any folder holding a credential store, is refused (test). On a Mac, an approved `cat` of a file outside the folder fails, and one inside works. |
+| **RT-3** Protocol v2 groundwork: Zod schemas, `hello`/`ready`, error codes, the optional `seq` field | M0 | M | — | Both ends check every line. v1 messages still pass. Unknown lines are dropped with a log, not a crash. `seq` is in the schema; the Mac host leaves it unset, and RT-19 fills it. |
 | **RT-4** Minimum Claude Code version | M0 | S | RT-3 | `status` reports `tooOld` below the minimum, and an ask returns `too_old`. |
 | **RT-5** Release gate for Claude plans (ORY-351) | M0 | S | — | With `allowClaudePlan` off, a plan-only setup counts as "needs a key", and asks don't run on the plan. |
 | **RT-6** Notarization-ready sidecar (runtime part of ORY-336) | M0 | M | ORY-336 certificate | Entitlements file committed. A notarized build answers `status`, streams a turn and runs a sandboxed command. Privacy prompts noted. |
 | **RT-7** Runtime core: driver interface, session manager, policy module; `ClaudeDriver` from today's code | M1 | L | RT-3 | No behaviour change. Every existing test passes, moved where needed. The core imports nothing from Tauri. |
-| **RT-8** Warm sessions | M1 | L | RT-7 | Streaming input per chat, `prewarm` spare, idle close, cap of 3, `setModel` on the live process. `status`/`usage` reuse a warm process. First-token time before and after is in the PR. |
+| **RT-8** Warm sessions | M1 | L | RT-7 | Streaming input per chat, idle close, a cap of 3. Model through `setModel` and effort through `applyFlagSettings` on the live process; access, folder or credential changes restart it. `status`/`usage` reuse a warm process. The PR records first-token time and peak memory per working chat, before and after, and says whether a `prewarm` spare pays for itself (D7). |
 | **RT-9** Chat index, and import of tagged sessions | M1 | M | RT-7 | The list comes from the index. A chat whose first turn never ends still appears. Existing chats survive the upgrade. |
 | **RT-10** Model access for Claude: Bedrock, Vertex, Foundry, gateway; Keychain namespaces in Rust | M1 | M | RT-7 | Each kind starts a turn with only env (no argv). `status` names the provider. The Rust allowlist accepts `cred:<provider>:<name>` and nothing else (test). |
-| **RT-11** Spend guardrails for key users | M1 | S | RT-7 | `done.costUsd` from the result message. `budgetUsd` stops a turn with `budget`. |
+| **RT-11** Spend guardrails for key users | M1 | S | RT-8 | `done.costUsd` is the turn's own cost (the change in `total_cost_usd`). The runtime adds turns up per chat and interrupts with `budget` past `budgetUsd`. A test covers several turns on one warm process. |
 | **RT-12** `findCli` from the login shell's PATH | M2 | S | RT-7 | Finds `claude`, `codex` and `gemini` in an app opened from Finder. Times out safely. |
 | **RT-13** Codex driver over app-server | M2 | L | RT-7, RT-12 | Read-only and ask access map to sandbox policies. Approvals map to `approval` events. History, fork and interrupt work. OpenAI key only. |
-| **RT-14** Sign in with ChatGPT | M2 | M | RT-13, a client ID | OAuth through `oryxa://providers/openai/callback`, refresh token in the Keychain, access token sent per ask, refresh handled. |
+| **RT-14** Sign in with ChatGPT | M2 | M | RT-10, RT-13, a client ID | OAuth through `oryxa://providers/openai/callback`: Rust's `is_auth_url` filter accepts that link (test). The refresh token lives under a `cred:` Keychain name, the access token is sent per ask, and refresh is handled. |
 | **RT-15** ACP driver (folds in ORY-342) | M2 | L | RT-7, RT-12 | Gemini CLI on a Gemini key and one more registry agent can chat, ask for permissions and stop. ACP `fs/*` calls are confined. Each reports `confinement: "agent"`. Google sign-in is refused. |
-| **RT-16** Remote MCP servers per turn, on every driver | M3 | M | RT-8, Session B's broker | Servers from Session B attach with short-lived tokens. Nothing sensitive appears in `ps`. The tool event carries `source` and `server`. |
+| **RT-16** Remote MCP servers per turn, for Claude | M3 | M | RT-8, Session B's broker | Servers from Session B attach through `setMcpServers` with short-lived tokens. Nothing sensitive appears in `ps`. The tool event carries `source` and `server`. |
+| **RT-16b** Remote MCP servers for Codex and ACP | M3 | S | RT-16, RT-13, RT-15 | The same servers reach Codex (config overrides) and ACP agents (`session/new`). |
 | **RT-17** Approval rules for MCP tools from the registry | M3 | M | RT-16 | Allowlisted read tools run. Everything else waits for a card. No answer denies. |
-| **RT-18** Oryxa memory server (reframes ORY-337) | M3 | M | RT-7 | remember, recall, forget and list, stored in the app's data folder, usable from all three drivers. |
+| **RT-18** Oryxa memory server (reframes ORY-337) | M3 | M | RT-7; RT-13 and RT-15 for those drivers | remember, recall, forget and list, stored in the app's data folder. Works with Claude first, then with each driver as it lands. |
 | **RT-19** Cloud host: `oryxa-agent-host` over WebSocket | M4 | L | RT-7, Session B containers | The same core in a container. `seq` replay works after a reconnect. Per-tenant `CLAUDE_CONFIG_DIR`, `settingSources: []`, auto memory off. Credentials through the proxy. |
 | **RT-20** `SessionStore` and chat index on Session B's storage | M4 | M | RT-19, Session B storage | A cloud chat resumes after its container is recycled. |
 | **RT-21** Retire Atlas or turn it into a trial | M4 | S | RT-19, open question 7 | `/agents/atlas/chat` is gone, or limited to a trial on our key. |
@@ -416,8 +432,9 @@ ORY-347 (sidecar size) stays as it is: measure after RT-6, because the entitleme
 | Codex app-server's external-token auth is marked experimental | SIWC may break with a Codex update | Pin a minimum Codex version. Fall back to an OpenAI key, or `codex-acp`. |
 | A user's own CLI updates and changes behaviour | Turns fail in the field | Minimum versions, error codes, and a nightly CI job against the latest Claude Code and Codex (later). |
 | ACP agents are confined only by themselves | An agent could read outside the folder | Read-only by default, every permission asked, the level reported in the protocol (D5). |
-| `SessionStore` and the usage call are alpha or experimental in the SDK | Changes when the SDK updates | Pin the SDK, check the changelog before each minor bump (Anthropic's own advice), and hide usage if the call fails (as today). |
-| Warm processes cost about 250 MB each | Memory pressure on 8 GB Macs | A cap of 3, idle close, close on sleep. Measured in RT-8. |
+| `SessionStore`, `prewarm` and the usage call are alpha or experimental in the SDK | Changes when the SDK updates | Pin the SDK, check the changelog before each minor bump (Anthropic's own advice), and hide usage if the call fails (as today). A spare is optional (D7). |
+| Warm processes cost at least 230–260 MB each while parked, and more while working | Memory pressure on 8 GB Macs | A cap of 3, idle close, close on sleep. RT-8 measures peak memory per working chat. |
+| An approved command reads a Keychain item through `security` | A secret reaches the model's context | macOS asks the user before releasing an item, and the card shows the exact command. The sandbox has no network. No Oryxa layer blocks it, so we say so rather than claim it's closed (D5). |
 | Notarization breaks the sidecar again | The local agent dies at start | RT-6's check is part of every release build. |
 | Prompt injection through MCP tool output | The agent acts on attacker text | Writes are always approved, and the card shows the exact input (D10). |
 | Oryxa chats are shared with the user's Claude Code store | Their `claude --resume` shows Oryxa chats; deleting in one deletes in both | Accepted on 2026-12-12. Open question 5 revisits it. |
@@ -433,7 +450,7 @@ ORY-347 (sidecar size) stays as it is: measure after RT-6, because the entitleme
 5. **Keep sharing Claude Code's session store** (chats show in `claude --resume`), or give Oryxa its own `CLAUDE_CONFIG_DIR` when the user runs on a key? A separate store also isolates `~/.claude.json`. Running on a plan needs a spike first, to see where Claude Code keeps the sign-in for another config folder.
 6. **Web and subscriptions:** cloud agents run on API credentials only. Should we ask OpenAI whether a container per user counts as "a remote runtime only that user controls", so a ChatGPT plan could work on the web?
 7. **Atlas:** delete it once the cloud host ships, or keep it as a small trial on our key, so web users can try Oryxa before adding a key?
-8. **Warm-session cap:** is 3 warm chats (≈ 750 MB) acceptable on the Macs we target?
+8. **Warm-session cap:** is 3 warm chats acceptable on the Macs we target? That's at least 750 MB parked, more while they work; RT-8 gives the real number.
 9. **Approvals:** should the runtime support "allow for this chat" now (all three agents can), leaving the UI plan to decide whether to show it?
 
 **For Session B:**
@@ -450,9 +467,10 @@ ORY-347 (sidecar size) stays as it is: measure after RT-6, because the entitleme
 2. Agent SDK hosting (subprocess model, `SessionStore`, hybrid pattern, resources, proxy for keys, tenant isolation): https://code.claude.com/docs/en/agent-sdk/hosting
 3. What `settingSources` doesn't control (auto memory, claude.ai connectors, managed policy): https://code.claude.com/docs/en/agent-sdk/claude-code-features
 4. Agent SDK 0.3.341 types in `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts`:
-   - `Options`: `settings`, `sandbox`, `sessionStore`, `mcpServersDelivery`, `spawnClaudeCodeProcess`, `maxBudgetUsd`
-   - `Query`: `streamInput`, `setModel`, `setMcpServers`, `interrupt`
-   - `prewarm`
+   - `Options`: `settings`, `sandbox`, `sessionStore`, `mcpServersDelivery`, `maxBudgetUsd`
+   - `Query`: `streamInput`, `setModel`, `applyFlagSettings`, `setMcpServers`, `interrupt`
+   - `prewarm` and what a claim may change (alpha)
+   - `total_cost_usd`, counted from the start of `query()`
    - `blockReadsOutsideWorkingDirectories`
    - `sandbox.filesystem.denyRead`/`allowRead`, `credentials.preset`
    - the allowed API providers (`bedrock`, `vertex`, `foundry`, `customEndpoint`)
