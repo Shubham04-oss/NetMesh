@@ -1,5 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isMac } from "../commands";
 
 export type WindowMaterial = "vibrancy" | "mica" | "acrylic" | "none";
 
@@ -21,12 +23,14 @@ export async function windowMaterial(): Promise<WindowMaterial> {
 /**
  * Sets `data-material` on <html>, and on macOS the CSS variables
  * `--titlebar-inset-left` / `--titlebar-inset-top` (0px elsewhere) for padding around the traffic lights.
+ * On macOS, Reduce Transparency makes the material "none" (an opaque page) while it is on.
  */
 export async function applyWindowMaterial(): Promise<WindowMaterial> {
-  const material = await windowMaterial();
   const root = document.documentElement;
+  if (isTauri()) void listen<WindowMaterial>("window-material", (e) => { root.dataset.material = e.payload; });
+  const material = await windowMaterial();
   // The inset is in points; the zoomed page measures in CSS px.
-  const mac = material === "vibrancy";
+  const mac = isTauri() && isMac;
   root.dataset.material = material;
   root.style.setProperty("--titlebar-inset-left", `${mac ? MACOS_TITLEBAR_INSET.left / MACOS_ZOOM : 0}px`);
   root.style.setProperty("--titlebar-inset-top", `${mac ? MACOS_TITLEBAR_INSET.top / MACOS_ZOOM : 0}px`);

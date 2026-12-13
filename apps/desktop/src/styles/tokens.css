@@ -27,7 +27,10 @@
   --ox-danger: #f0b8b3;
   --ox-progress: #a3b2f5;
 
+  /* Lines: dividers and quiet outlines; button and panel edges; text field edges. */
   --ox-hair: #ffffff12;
+  --ox-edge: #ffffff1c;
+  --ox-field-edge: #ffffff26;
   --ox-glass: #141416f2;
 
   /* Pane fills (opaque; see global.css for the native-material variants). */
@@ -42,4 +45,16 @@
 /* The user's system accent colour (System Settings > Appearance) where the webview exposes it. */
 @supports (color: AccentColor) {
   :root { --ox-focus: AccentColor; }
+}
+/* System Settings › Accessibility › Display › Increase Contrast: stronger lines, brighter secondary text, a clearer selected row. */
+@media (prefers-contrast: more) {
+  :root {
+    --ox-ink-quiet: #d1d1d6;
+    --ox-ink-muted: #c2c2c7;
+    --ox-ink-faint: #b4b4ba;
+    --ox-hair: #ffffff4d;
+    --ox-edge: #ffffff66;
+    --ox-field-edge: #ffffff80;
+    --ox-selected: #ffffff40;
+  }
 }

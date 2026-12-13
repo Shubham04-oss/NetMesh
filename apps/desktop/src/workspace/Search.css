@@ -8,10 +8,10 @@
 .sp-in input:focus-visible { outline: none; }
 .sp-clear { width: 26px; height: 26px; padding: 0; border-radius: var(--ox-radius); display: grid; place-items: center; background: transparent; color: var(--ox-ink-muted); opacity: 0; transition: opacity .15s ease-out !important; }
 .sp-clear[data-on="true"] { opacity: 1; }
-.sp-seg { display: flex; gap: 2px; margin: 0 10px 8px; padding: 2px; width: max-content; border-radius: var(--ox-radius); background: #ffffff0a; box-shadow: inset 0 0 0 .5px #ffffff12; }
+.sp-seg { display: flex; gap: 2px; margin: 0 10px 8px; padding: 2px; width: max-content; border-radius: var(--ox-radius); background: #ffffff0a; box-shadow: inset 0 0 0 .5px var(--ox-hair); }
 .sp-seg button { min-width: 64px; height: calc(var(--ox-tab) - 4px); padding: 0 10px; border-radius: 5px; background: transparent; color: var(--ox-ink-muted); font-size: var(--ox-text-sm); font-weight: 500; }
 .sp-seg button[aria-selected="true"] { background: #ffffff14; color: #fff; }
-.sp-list { height: min(380px, 48vh); overflow-y: auto; padding: 4px 6px 6px; box-shadow: inset 0 .5px 0 #ffffff12; }
+.sp-list { height: min(380px, 48vh); overflow-y: auto; padding: 4px 6px 6px; box-shadow: inset 0 .5px 0 var(--ox-hair); }
 .sp-h { height: 24px; display: flex; align-items: flex-end; padding: 0 10px 4px; font-size: 12px; font-weight: 500; color: var(--ox-ink-muted); }
 .sp-opt { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px; border-radius: var(--ox-radius); }
 .sp-opt[aria-selected="true"] { background: var(--ox-selected); }
@@ -26,7 +26,7 @@
 .sp-t mark { background: #ffffff1f; color: #fff; border-radius: 3px; padding: 0 1px; }
 .sp-meta { font-size: var(--ox-text-sm); color: var(--ox-ink-faint); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .sp-note { height: 31px; margin: 0; display: flex; align-items: center; padding: 0 10px; color: var(--ox-ink-quiet); }
-.sp-foot { display: flex; gap: 16px; height: 34px; align-items: center; padding: 0 14px; box-shadow: inset 0 .5px 0 #ffffff12; font-size: 12px; color: var(--ox-ink-faint); }
+.sp-foot { display: flex; gap: 16px; height: 34px; align-items: center; padding: 0 14px; box-shadow: inset 0 .5px 0 var(--ox-hair); font-size: 12px; color: var(--ox-ink-faint); }
 
 @media (max-width: 860px) {
   .sp { top: 8px; width: calc(100% - 16px); max-width: none; }

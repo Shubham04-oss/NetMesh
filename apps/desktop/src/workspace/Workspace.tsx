@@ -1,5 +1,5 @@
 // The Oryxa workspace: sidebar, chat, activity. State lives here; panes are presentational.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import "./Workspace.css";
 import type { AssistantMessage, Conversation, Message } from "./mock";
 import { agents, conversations } from "./mock";
@@ -32,6 +32,7 @@ import type { AgentEvent } from "@netmesh/shared";
 import { COMMANDS, type Actions } from "../lib/commands";
 import { showContextMenu, useCommands } from "../lib/native/menu";
 import { setWindowTitle } from "../lib/native/window";
+import { PANES, Splitter, paneWidth } from "./Splitter";
 
 const LOCAL = "workspace-reader";
 /** Matches Workspace.css: at this width and up the activity panel docks beside the chat; below it, it is a drawer. */
@@ -68,6 +69,10 @@ export function Workspace() {
   const { getAccessToken, user, signOut } = useAuth();
   const [settings, setSettings] = useState(loadSettings);
   const updateSettings = (patch: Partial<Settings>) => setSettings((s) => { const next = { ...s, ...patch }; saveSettings(next); return next; });
+  // Pane widths follow a divider live while it is dragged, and are saved when the drag ends.
+  const navWidth = paneWidth(settings.navWidth, PANES.nav);
+  const asideWidth = paneWidth(settings.asideWidth, PANES.aside);
+  const resize = (patch: Partial<Settings>, done: boolean) => (done ? updateSettings(patch) : setSettings((s) => ({ ...s, ...patch })));
   // The Settings sheet: its tab while open, and what to focus again when it closes.
   const [sheet, setSheet] = useState<SettingsTab | null>(null);
   const sheetOpener = useRef<HTMLElement | null>(null);
@@ -372,12 +377,14 @@ export function Workspace() {
 
   const modal = overlay !== "none" || !!sheet;
   return (
-    <div className="ws" data-drawer={drawer} data-nav={navOpen ? "open" : "closed"} data-aside={asideOpen ? "open" : "closed"}>
+    <div className="ws" data-drawer={drawer} data-nav={navOpen ? "open" : "closed"} data-aside={asideOpen ? "open" : "closed"}
+      style={{ "--nav-size": `${navWidth}px`, "--aside-size": `${asideWidth}px` } as CSSProperties}>
       <div className="ws-panes" style={{ display: "contents" }} aria-hidden={modal || undefined} inert={modal || undefined}>
         <Sidebar
           agent={agent} avatar={avatarOf(settings)} chats={chats} currentId={currentId} needsYou={needsYou} userName={displayName(user)}
           onPick={pick} onRename={rename} onChatMenu={chatMenu} onAgent={(e) => openSettings("agent", e.currentTarget)} nav={navButtons} onAccount={() => setOverlay("account")}
         />
+        <Splitter name="nav" label="Sidebar" controls="ws-chats" side="left" width={navWidth} pane={PANES.nav} onResize={(w, done) => resize({ navWidth: w }, done)} />
         <ChatPane
           conv={conv} agentName={agent.name} access={access} firstName={user?.firstName?.trim() || null} busy={busy}
           folder={folder} onChangeFolder={localAgentsAvailable() ? changeFolder : undefined}
@@ -396,6 +403,7 @@ export function Workspace() {
           onToggleAside={toggleActivity}
           onOpenDrawer={setDrawer} drawer={drawer}
         />
+        <Splitter name="aside" label="Activity" controls="ws-activity" side="right" width={asideWidth} pane={PANES.aside} onResize={(w, done) => resize({ asideWidth: w }, done)} />
         <ActivityPanel
           tab={tab} onTab={setTab} agentName={agent.name} access={access} run={run} recent={recentSteps(chats)} files={files}
           onOpenFile={openFile} onClose={() => setDrawer("none")}

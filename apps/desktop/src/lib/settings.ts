@@ -16,6 +16,9 @@ export type Settings = {
   onboarded?: boolean;
   /** What the local agent may do; read only when unset. */
   access?: Access;
+  /** Sidebar and activity panel widths in CSS px, from their dividers (PANES in workspace/Splitter.tsx). */
+  navWidth?: number;
+  asideWidth?: number;
 };
 
 export const AVATARS = ["silver", "ember", "violet", "ice", "rose"] as const;
