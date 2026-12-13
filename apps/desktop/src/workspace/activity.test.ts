@@ -28,11 +28,11 @@ describe("activity", () => {
     expect(recentSteps([chat("1", m)]).map((s) => [s.title, s.meta])).toEqual([["Read b", "Failed · Chat 1"], ["Read a", "Chat 1"]]);
   });
 
-  it("lists files read once each, newest first, relative to the folder, skipping failed calls", async () => {
+  it("lists files read once each, newest first, relative to the folder, skipping failed calls and the folder itself", async () => {
     let m = apply(turn(1), tool("t1", "a", "/w/src/a.ts"), done("t1"));
     await new Promise((r) => setTimeout(r, 2));
     m = apply(m, tool("t2", "b", "/elsewhere/b"), done("t2"), tool("t3", "a", "/w/src/a.ts"), done("t3"),
-      tool("t4", "x", "/w/x"), done("t4", false), tool("t5", "no path"), done("t5"));
+      tool("t4", "x", "/w/x"), done("t4", false), tool("t5", "no path"), done("t5"), tool("t6", "glob", "/w/"), done("t6"));
     expect(readFiles([chat("1", m)]).map((f) => [f.path, f.label])).toEqual([["/elsewhere/b", "/elsewhere/b"], ["/w/src/a.ts", "src/a.ts"]]);
   });
 

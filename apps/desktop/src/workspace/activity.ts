@@ -32,7 +32,8 @@ export function recentSteps(chats: Conversation[], limit = 12) {
 /** Files and folders the agent looked at, newest first, each once. `label` is the path inside the chat's folder. */
 export function readFiles(chats: Conversation[]) {
   const seen = new Set<string>();
-  return steps(chats).filter((s) => s.path && s.status === "done").sort((a, b) => b.at! - a.at!)
+  return steps(chats).filter((s) => s.path && s.status === "done" && s.path.replace(/\/$/, "") !== s.chat.cwd?.replace(/\/$/, ""))
+    .sort((a, b) => b.at! - a.at!)
     .filter((s) => !seen.has(s.path!) && !!seen.add(s.path!))
     .map((s) => {
       const cwd = s.chat.cwd?.replace(/\/$/, "");

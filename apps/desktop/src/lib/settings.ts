@@ -30,7 +30,7 @@ export const checkAgentName = (raw: string): { name: string } | { error: string 
   return name ? { name } : { error: "Enter a name for your agent." };
 };
 /** Shortens a long path in the middle, keeping the folder name: "/Users/me/…/Projects/NetMesh". */
-export const truncateMiddle = (text: string, max = 44) =>
+export const truncateMiddle = (text: string, max = 36) =>
   text.length <= max ? text : `${text.slice(0, Math.ceil((max - 1) * 0.4))}…${text.slice(-Math.floor((max - 1) * 0.6))}`;
 
 const KEY = "oryxa.settings";
