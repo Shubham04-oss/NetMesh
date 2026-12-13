@@ -1,25 +1,42 @@
 // Right pane: activity, tools and files (Main.dc.html <aside>).
-import type { Approval, Tool } from "./mock";
-import { activity, apps, files, sandboxRun } from "./mock";
-import { CloseIcon, DriveColor, GmailColor, RowIcon, SlackColor } from "./icons";
+import { useEffect, useState } from "react";
+import { ago, elapsed, type nowRun, type readFiles, type recentSteps } from "./activity";
+import { CloseIcon, RowIcon } from "./icons";
 
 export type PanelTab = "activity" | "tools" | "files";
 const TABS: [PanelTab, string][] = [["activity", "Activity"], ["tools", "Tools"], ["files", "Files"]];
-const APP_ICON = { gmail: <GmailColor />, drive: <DriveColor />, slack: <SlackColor /> };
+
+/** The local agent's tools: AGENT_TOOLS in packages/local-agents. Fixed, so no toggles. */
+export const AGENT_TOOLS = [
+  { id: "Read", name: "Read files", note: "Opens files in your folder", icon: "file" },
+  { id: "Glob", name: "Find files", note: "Finds files by name", icon: "search" },
+  { id: "Grep", name: "Search inside files", note: "Finds text in your files", icon: "search" },
+] as const;
 
 // Paths differ at the end, so truncate in the middle and keep the full path in the title.
 const mid = (p: string) => (p.length > 30 ? p.slice(0, 15) + "…" + p.slice(-13) : p);
 
-export function ActivityPanel({ tab, onTab, tools, onToggleTool, pending, empty, onShowApproval, onClose }: {
+/** The current time, updated every `ms`. */
+function useNow(ms: number) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}
+
+export function ActivityPanel({ tab, onTab, agentName, run, recent, files, onOpenFile, onClose }: {
   tab: PanelTab;
   onTab: (t: PanelTab) => void;
-  tools: Tool[];
-  onToggleTool: (id: string) => void;
-  pending: Approval[];
-  empty: boolean;
-  onShowApproval: (a: Approval) => void;
+  agentName: string;
+  run: ReturnType<typeof nowRun>;
+  recent: ReturnType<typeof recentSteps>;
+  files: ReturnType<typeof readFiles>;
+  onOpenFile: (path: string) => void;
   onClose: () => void;
 }) {
+  const now = useNow(run ? 1000 : 30000);
   const idx = TABS.findIndex(([id]) => id === tab);
   const onTabKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -27,6 +44,12 @@ export function ActivityPanel({ tab, onTab, tools, onToggleTool, pending, empty,
     onTab(next);
     (e.currentTarget.querySelector(`#tab-${next}`) as HTMLElement | null)?.focus();
   };
+  const empty = (text: string) => (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6, padding: "8px 6px" }}>
+      <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600 }}>Nothing here yet</p>
+      <p style={{ margin: 0, fontSize: 12.5, color: "var(--ox-ink-muted)" }}>{text}</p>
+    </div>
+  );
   return (
     <aside aria-label="Activity and tools" id="ws-activity" className="ws-aside">
       <div className="ws-drag" data-tauri-drag-region />
@@ -40,85 +63,54 @@ export function ActivityPanel({ tab, onTab, tools, onToggleTool, pending, empty,
       </div>
 
       <div id="ws-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {tab === "activity" && (empty ? (
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6, padding: "8px 6px" }}>
-            <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600 }}>Nothing here yet</p>
-            <p style={{ margin: 0, fontSize: 12.5, color: "var(--ox-ink-muted)" }}>What Atlas does shows up here, along with anything that needs you.</p>
-            <button type="button" className="btn-ghost pill-md" style={{ marginTop: 10, fontSize: 13 }} onClick={() => onTab("tools")}>Connect an app</button>
-          </div>
-        ) : (
+        {tab === "activity" && (!run && !recent.length ? empty(`What ${agentName} does shows up here.`) : (
           <div className="ws-panel">
-            <section aria-label="Now" className="card ws-now">
-              <div className="ws-now-head"><b>{sandboxRun.title}</b><span>{sandboxRun.elapsed}</span></div>
-              <pre><span style={{ color: "var(--ox-ink-faint)" }}>$</span> {sandboxRun.command}{"\n"}{sandboxRun.output.join("\n")}</pre>
-              <div role="progressbar" aria-label="Sandbox task progress" aria-valuenow={sandboxRun.progress} aria-valuemin={0} aria-valuemax={100} className="ws-progress">
-                <span style={{ width: `${sandboxRun.progress}%` }} />
-              </div>
-            </section>
+            {run && (
+              <section aria-label="Now" className="card ws-now">
+                <div className="ws-now-head"><b className="trunc">{run.chat}</b><span>{elapsed(now - run.started)}</span></div>
+                <p className="ws-now-step"><span className="shimmer" data-text={run.step}>{run.step}</span></p>
+              </section>
+            )}
 
-            {pending.length > 0 && (
-              <section aria-label="Needs you" className="ws-needs">
-                <h2>Needs you<span>{pending.length}</span></h2>
-                {pending.map((a) => (
-                  <div key={a.id} className="card ws-needs-card">
-                    <span><b>{a.needsTitle}</b><span>{a.needsMeta}</span></span>
-                    <button type="button" className="btn-ghost pill-md" style={{ fontSize: 13 }} onClick={() => onShowApproval(a)}>Show in chat</button>
+            {recent.length > 0 && (
+              <section aria-label="Recent activity" className="ws-sec">
+                <h2>Recently</h2>
+                {recent.map((a) => (
+                  <div key={a.id} className="ws-item">
+                    <span aria-hidden="true" className="ws-item-icon"><RowIcon name="file" /></span>
+                    <span className="ws-item-text"><span>{a.title}</span><span>{a.meta}</span></span>
+                    <span className="ws-item-time">{ago(a.at, now)}</span>
                   </div>
                 ))}
               </section>
             )}
-
-            <section aria-label="Recent activity" className="ws-sec">
-              <h2>Recently</h2>
-              {activity.map((a) => (
-                <div key={a.title} className="ws-item">
-                  <span aria-hidden="true" className="ws-item-icon"><RowIcon name={a.icon} /></span>
-                  <span className="ws-item-text"><span>{a.title}</span><span>{a.meta}</span></span>
-                  <span className="ws-item-time">{a.time}</span>
-                </div>
-              ))}
-            </section>
           </div>
         ))}
 
         {tab === "tools" && (
-          <div className="ws-panel">
-            <section aria-label="Built-in tools" className="ws-sec">
-              <h2>Built in</h2>
-              {tools.map((t) => (
-                <div key={t.id} className="ws-item tall">
-                  <span aria-hidden="true" className="ws-item-icon"><RowIcon name={t.icon} /></span>
-                  <span className="ws-item-text"><span>{t.name}</span><span>{t.note}</span></span>
-                  <button type="button" role="switch" aria-checked={t.on} aria-label={t.name} className="switch" onClick={() => onToggleTool(t.id)}><span /></button>
-                </div>
-              ))}
-            </section>
-            <section aria-label="Apps" className="ws-sec">
-              <h2>Apps</h2>
-              {apps.map((a) => (
-                <div key={a.id} className="ws-item">
-                  <span aria-hidden="true" className="ws-item-icon">{APP_ICON[a.id]}</span>
-                  <span style={{ flex: 1, fontSize: 13.5 }}>{a.name}</span>
-                  {a.connected
-                    ? <span className="ws-item-status">Connected</span>
-                    : <button type="button" className="btn-ghost pill-sm">Connect</button>}
-                </div>
-              ))}
-            </section>
-          </div>
+          <section aria-label="Tools" className="ws-panel ws-sec">
+            <h2>Built in</h2>
+            {AGENT_TOOLS.map((t) => (
+              <div key={t.id} className="ws-item tall">
+                <span aria-hidden="true" className="ws-item-icon"><RowIcon name={t.icon} /></span>
+                <span className="ws-item-text"><span>{t.name}</span><span>{t.note}</span></span>
+              </div>
+            ))}
+            <p className="ws-note">{agentName} only reads. It can’t change, move or delete your files.</p>
+          </section>
         )}
 
-        {tab === "files" && (
-          <section aria-label="Atlas’s files" className="ws-panel ws-sec" style={{ gap: 4 }}>
-            <h2>Atlas’s home</h2>
+        {tab === "files" && (!files.length ? empty(`Files ${agentName} reads show up here.`) : (
+          <section aria-label={`Files ${agentName} read`} className="ws-panel ws-sec" style={{ gap: 4 }}>
+            <h2>Files {agentName} read</h2>
             {files.map((f) => (
-              <button key={f.path} type="button" className="row ws-item">
+              <button key={f.path} type="button" className="row ws-item" title={f.path} onClick={() => onOpenFile(f.path)}>
                 <span aria-hidden="true" className="ws-item-icon"><RowIcon name="file" /></span>
-                <span className="ws-item-text"><span title={f.path} style={{ whiteSpace: "nowrap" }}>{mid(f.path)}</span><span>{f.meta}</span></span>
+                <span className="ws-item-text"><span style={{ whiteSpace: "nowrap" }}>{mid(f.label)}</span><span>{f.chat} · {ago(f.at, now)}</span></span>
               </button>
             ))}
           </section>
-        )}
+        ))}
       </div>
     </aside>
   );

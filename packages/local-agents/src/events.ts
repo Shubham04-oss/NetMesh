@@ -1,4 +1,4 @@
-import { relative } from "node:path";
+import { relative, resolve } from "node:path";
 import type { AccountInfo, ModelInfo, SDKMessage, SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent, HistoryTurn, SessionSummary } from "@netmesh/shared";
 
@@ -6,12 +6,14 @@ type Input = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** Human labels for the read-only tools the workspace agent may use. */
-export function toolLabels(name: string, input: Input, cwd: string): { label: string; doneLabel: string } {
+export function toolLabels(name: string, input: Input, cwd: string): { label: string; doneLabel: string; path?: string } {
   const path = (p: unknown) => relative(cwd, str(p)) || ".";
+  // Glob and Grep name a folder only when they search somewhere other than the working folder.
+  const where = str(input.path) ? { path: resolve(cwd, str(input.path)) } : {};
   switch (name) {
-    case "Read": return { label: `Reading ${path(input.file_path)}`, doneLabel: `Read ${path(input.file_path)}` };
-    case "Glob": return { label: `Finding files matching ${str(input.pattern)}`, doneLabel: `Found files matching ${str(input.pattern)}` };
-    case "Grep": return { label: `Searching for “${str(input.pattern)}”`, doneLabel: `Searched for “${str(input.pattern)}”` };
+    case "Read": return { label: `Reading ${path(input.file_path)}`, doneLabel: `Read ${path(input.file_path)}`, path: resolve(cwd, str(input.file_path)) };
+    case "Glob": return { label: `Finding files matching ${str(input.pattern)}`, doneLabel: `Found files matching ${str(input.pattern)}`, ...where };
+    case "Grep": return { label: `Searching for “${str(input.pattern)}”`, doneLabel: `Searched for “${str(input.pattern)}”`, ...where };
     default: return { label: `Using ${name}`, doneLabel: `Used ${name}` };
   }
 }

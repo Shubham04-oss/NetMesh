@@ -7,7 +7,7 @@ import banner from "../assets/oryxa/ring-banner-right-2400.webp";
 import { ArrowUp, FolderIcon, MenuIcon, MoreIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
 import { folderName } from "../lib/settings";
 
-export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, picker, setup, blocked, busy, toolsOn, needsCount, actionsFor, onSend, onStop, onOptions, onTools, onExpand, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
+export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, picker, setup, blocked, busy, toolsOn, actionsFor, onSend, onStop, onOptions, onTools, onExpand, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
   conv: Conversation | null;
   agentName: string;
   /** Signed-in user's first name; the greeting drops it when missing. */
@@ -24,7 +24,6 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
   blocked: boolean;
   busy: boolean;
   toolsOn: number;
-  needsCount: number;
   actionsFor: (m: AssistantMessage) => TurnActions;
   onSend: (text: string) => void;
   onStop: () => void;
@@ -72,8 +71,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
       <div className="ws-bar" data-tauri-drag-region>
         <button type="button" className="btn-quiet ws-ic" aria-label="Your chats" aria-controls="ws-chats" aria-expanded={drawer === "chats"} onClick={() => onOpenDrawer("chats")}><MenuIcon /></button>
         <div className="ws-who" data-tauri-drag-region><span aria-hidden="true" className="sphere" /><span className="trunc">{title}</span></div>
-        <button type="button" className="btn-quiet ws-ic" aria-label={needsCount ? `Activity, ${needsCount} needs you` : "Activity"}
-          style={{ color: needsCount ? "var(--ox-needs)" : undefined }} aria-controls="ws-activity" aria-expanded={drawer === "activity"}
+        <button type="button" className="btn-quiet ws-ic" aria-label="Activity" aria-controls="ws-activity" aria-expanded={drawer === "activity"}
           onClick={() => onOpenDrawer("activity")}><PulseIcon /></button>
       </div>
 

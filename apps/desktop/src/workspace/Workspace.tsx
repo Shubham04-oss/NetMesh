@@ -2,16 +2,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./Workspace.css";
 import type { AssistantMessage, Conversation, Message } from "./mock";
-import { agents, conversations, scriptedTurn, tools as initialTools } from "./mock";
+import { agents, conversations } from "./mock";
 import { Sidebar, displayName } from "./Sidebar";
 import { ChatPane } from "./ChatPane";
-import { ActivityPanel, type PanelTab } from "./ActivityPanel";
+import { ActivityPanel, AGENT_TOOLS, type PanelTab } from "./ActivityPanel";
+import { nowRun, readFiles, recentSteps } from "./activity";
 import { AccountMenu, ChatMenu, DeleteDialog, RenameBar, Toast } from "./ChatOptions";
 import { SearchDialog } from "./SearchDialog";
 import { ApiKeyDialog } from "./ApiKeyDialog";
-import { BUSY, replyWords, type TurnActions } from "./Turn";
+import { BUSY, type TurnActions } from "./Turn";
 import { applyAgentEvent } from "./agentTurn";
-import { archiveChat, askLocalAgent, deleteChat, listChats, loadChat, localAgentStatus, localAgentsAvailable, pickFolder, renameChat, unarchiveChat } from "../lib/native/agent";
+import { archiveChat, askLocalAgent, deleteChat, listChats, loadChat, localAgentStatus, localAgentsAvailable, pickFolder, renameChat, revealFile, unarchiveChat } from "../lib/native/agent";
 import { replayTurns, toConversation } from "./history";
 import { openExternal } from "../lib/native/auth";
 import { folderName, loadSettings, saveSettings, type Settings } from "../lib/settings";
@@ -30,7 +31,8 @@ type Overlay = "none" | "menu" | "rename" | "delete" | "search" | "key" | "accou
 type ToastState = { text: string; undo?: () => void } | null;
 type Patch = Partial<AssistantMessage> | ((m: AssistantMessage) => Partial<AssistantMessage>);
 
-const needsYou = (c: Conversation) => c.messages.some((m) => m.role === "assistant" && m.phase === "approval" && !!m.approval);
+// Approvals come back with ORY-341; until then no chat needs you.
+const needsYou = () => false;
 
 export function Workspace() {
   // Sample chats are for browser development only; in the desktop app the list is Claude Code's saved sessions.
@@ -38,7 +40,6 @@ export function Workspace() {
   const [chats, setChats] = useState<Conversation[]>(samples ? conversations : []);
   const [currentId, setCurrentId] = useState<string | null>(samples ? "c1" : null);
   const [tab, setTab] = useState<PanelTab>("activity");
-  const [tools, setTools] = useState(initialTools);
   const [overlay, setOverlay] = useState<Overlay>("none");
   const [drawer, setDrawer] = useState<"none" | "chats" | "activity">("none");
   const [navOpen, setNavOpen] = useState(true);
@@ -53,7 +54,6 @@ export function Workspace() {
   }, []);
   const showActivity = () => (asideDocked ? setAsideOpen(true) : setDrawer("activity"));
   const [toast, setToastState] = useState<ToastState>(null);
-  const timers = useRef<Record<string, number[]>>({});
   const toastTimer = useRef(0);
   const cancels = useRef<Record<string, () => void>>({});
   const { getAccessToken, user, signOut } = useAuth();
@@ -78,13 +78,14 @@ export function Workspace() {
   // The local agent is the main agent; Atlas in the cloud only answers outside the desktop app (browser dev builds).
   const agentId = conv?.agentId ?? (localAgentsAvailable() ? LOCAL : "atlas");
   const folder = conv ? conv.cwd ?? null : settings.folder ?? null;
-  const pending = chats.flatMap((c) => c.messages.flatMap((m) => (m.role === "assistant" && m.phase === "approval" && m.approval ? [m.approval] : [])));
+  const run = nowRun(chats);
+  const files = readFiles(chats);
   const lastMsg = conv?.messages[conv.messages.length - 1];
   const busy = !!lastMsg && lastMsg.role === "assistant" && !!lastMsg.live && BUSY.includes(lastMsg.phase);
   const agent = {
     ...(agents.find((a) => a.id === agentId) ?? agents[0]),
     ...(agentId === LOCAL ? { name: settings.agentName?.trim() || "Atlas" } : {}),
-    status: busy ? (folder ? `Reading ${folderName(folder)}` : "Working…") : blocker ? "Needs setup" : "Ready when you are",
+    status: run ? run.step : blocker ? "Needs setup" : "Ready when you are",
   };
 
   const showToast = useCallback((text: string, undo?: () => void) => {
@@ -114,36 +115,17 @@ export function Workspace() {
       .finally(() => loading.current.delete(c.id));
   };
 
-  // ---- Mock turn engine: timers per conversation patch one assistant message. ----
+  // Agent events patch one assistant message.
   const patch = (cid: string, mid: string, p: Patch) =>
     setChats((cs) => cs.map((c) => c.id !== cid ? c : {
       ...c, messages: c.messages.map((m) => m.id !== mid || m.role !== "assistant" ? m : { ...m, ...(typeof p === "function" ? p(m) : p) }),
     }));
-  const later = (cid: string, ms: number, fn: () => void) => { (timers.current[cid] ??= []).push(window.setTimeout(fn, ms)); };
-  const clear = (cid: string) => { (timers.current[cid] ?? []).forEach(clearTimeout); timers.current[cid] = []; };
-  useEffect(() => () => { Object.keys(timers.current).forEach(clear); Object.values(cancels.current).forEach((c) => c()); }, []);
+  useEffect(() => () => Object.values(cancels.current).forEach((c) => c()), []);
 
-  /** Think, run three tools, stream the answer, ask for the OK. */
-  const run = (cid: string, mid: string, fromTools: boolean) => {
-    clear(cid);
-    let t = 0;
-    const at = (ms: number, p: Patch) => later(cid, ms, () => patch(cid, mid, p));
-    if (!fromTools) { patch(cid, mid, { phase: "thinking" }); t = 1100; }
-    at(t, { phase: "tools", stepStatus: ["run", "wait", "wait"], term: 0, words: 0, open: true });
-    at(t += 800, { stepStatus: ["done", "run", "wait"] });
-    at(t += 1100, { stepStatus: ["done", "done", "run"] });
-    for (let i = 1; i <= 4; i++) at(t += 380, { term: i });
-    at(t += 350, { stepStatus: ["done", "done", "done"] });
-    at(t += 350, { phase: "streaming", open: false });
-    const n = replyWords(scriptedTurn.reply).length;
-    for (let i = 1; i <= n; i++) at(t += 38, { words: i });
-    at(t += 300, { phase: "approval" });
-  };
-
-  // ---- Real local agent (desktop app only): events patch the same live message the mock engine drives. ----
+  // ---- Real local agent (desktop app only). ----
   const runAgent = (cid: string, mid: string, prompt: string, cwd: string, opts: { sessionId?: string; model?: string; effort?: Effort }) => {
     cancels.current[cid]?.();
-    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined, prompt });
+    patch(cid, mid, { phase: "thinking", live: true, started: Date.now(), steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined, prompt });
     cancels.current[cid] = askLocalAgent(prompt, cwd, opts, (e) => {
       if (e.type === "session") setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, sessionId: e.sessionId } : c)));
       else patch(cid, mid, (m) => applyAgentEvent(m, e));
@@ -152,7 +134,7 @@ export function Workspace() {
 
   const runAtlas = async (cid: string, mid: string, history: Message[]) => {
     cancels.current[cid]?.();
-    patch(cid, mid, { phase: "thinking", live: true, steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined });
+    patch(cid, mid, { phase: "thinking", live: true, started: Date.now(), steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined });
     const token = await getAccessToken();
     const onEvent = (e: AgentEvent) => patch(cid, mid, (m) => applyAgentEvent(m, e));
     if (!token) return onEvent({ id: mid, type: "error", message: "Your session ended. Sign in again." });
@@ -218,7 +200,6 @@ export function Workspace() {
 
   const stop = () => {
     if (!conv || !lastMsg || lastMsg.role !== "assistant") return;
-    clear(conv.id);
     cancels.current[conv.id]?.();
     patch(conv.id, lastMsg.id, (m) => (m.words || (m.prompt && m.reply?.length) ? { phase: "stopped" } : { phase: "idle", steps: undefined, live: false }));
   };
@@ -234,17 +215,8 @@ export function Workspace() {
     const cid = conv!.id;
     return {
       toggleSteps: () => patch(cid, m.id, (x) => ({ open: !x.open })),
-      resume: () => (m.prompt ? again(m, "Continue where you left off.") : run(cid, m.id, true)),
-      retry: () => (m.prompt ? again(m, m.prompt) : (patch(cid, m.id, { live: true }), run(cid, m.id, true))),
-      approve: () => {
-        if (m.sending) return;
-        patch(cid, m.id, { sending: true });
-        later(cid, 800, () => {
-          patch(cid, m.id, { phase: "sent", sending: false, undoLeft: 8 });
-          for (let i = 1; i <= 8; i++) later(cid, i * 1000, () => patch(cid, m.id, { undoLeft: 8 - i }));
-        });
-      },
-      undo: () => { clear(cid); patch(cid, m.id, { phase: "undone" }); },
+      resume: () => m.prompt && again(m, "Continue where you left off."),
+      retry: () => m.prompt && again(m, m.prompt),
       reconnect: conv!.agentId === LOCAL ? () => setOverlay("key") : undefined,
     };
   };
@@ -289,23 +261,13 @@ export function Workspace() {
         if (sid) unarchiveChat(sid).catch(() => showToast("Couldn’t bring this chat back. Try again."));
       });
     } else {
-      clear(removed.id);
       cancels.current[removed.id]?.();
       if (!sid) showToast("Chat deleted");
       else deleteChat(sid).then(() => showToast("Chat deleted"), () => { restore(); showToast("Couldn’t delete this chat. Try again."); });
     }
   };
 
-  const showApproval = (apId: string) => {
-    const owner = chats.find((c) => c.messages.some((m) => m.role === "assistant" && m.approval?.id === apId));
-    if (!owner) return;
-    pick(owner.id);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const el = document.getElementById(`approval-${apId}`);
-      el?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
-      el?.querySelector<HTMLElement>(".btn-primary")?.focus({ preventScroll: true });
-    }));
-  };
+  const openFile = (path: string) => void revealFile(path).catch(() => showToast("Couldn’t show that file in Finder"));
 
   const modal = overlay !== "none";
   return (
@@ -325,7 +287,7 @@ export function Workspace() {
             <SetupCard blocker={blocker ?? "folder"} agentName={agent.name} error={status && "error" in status ? status.error : undefined}
               onInstall={() => void openExternal("https://claude.com/claude-code")} onUseKey={() => setOverlay("key")}
               onChooseFolder={() => void chooseDefaultFolder()} onCheck={checkStatus} />
-          )} toolsOn={tools.filter((t) => t.on).length} needsCount={pending.length}
+          )} toolsOn={AGENT_TOOLS.length}
           actionsFor={actionsFor} onSend={send} onStop={stop} onOptions={() => setOverlay("menu")}
           onTools={() => { setTab("tools"); showActivity(); }}
           onExpand={() => { setNavOpen(true); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-brand .ws-icon-btn")?.focus()); }}
@@ -334,9 +296,8 @@ export function Workspace() {
           onOpenDrawer={setDrawer} drawer={drawer}
         />
         <ActivityPanel
-          tab={tab} onTab={setTab} tools={tools} pending={pending} empty={!chats.length}
-          onToggleTool={(id) => setTools((ts) => ts.map((t) => (t.id === id ? { ...t, on: !t.on } : t)))}
-          onShowApproval={(a) => showApproval(a.id)} onClose={() => setDrawer("none")}
+          tab={tab} onTab={setTab} agentName={agent.name} run={run} recent={recentSteps(chats)} files={files}
+          onOpenFile={openFile} onClose={() => setDrawer("none")}
         />
         <div className="ws-scrim" aria-hidden="true" onClick={() => setDrawer("none")} />
       </div>
@@ -359,12 +320,12 @@ export function Workspace() {
       )}
       {overlay === "delete" && conv && <DeleteDialog title={conv.title} remembers={agent.kind === "cloud"} onCancel={closeOverlay} onDelete={() => removeCurrent("deleted")} />}
       {overlay === "search" && (
-        <SearchDialog chats={chats} onClose={() => setOverlay("none")} onOpenChat={pick}
-          onOpenFile={(p) => { setOverlay("none"); setTab("files"); showToast(`Opening ${p}`); }}
+        <SearchDialog chats={chats} files={files} agentName={agent.name} onClose={() => setOverlay("none")} onOpenChat={pick}
+          onOpenFile={(p) => { setOverlay("none"); openFile(p); }}
           onAsk={(q) => { setOverlay("none"); send(q, true); }} />
       )}
       {overlay === "account" && (
-        // Signing out unmounts the workspace (AuthGate shows sign-in); its cleanup stops timers and agent turns.
+        // Signing out unmounts the workspace (AuthGate shows sign-in); its cleanup stops agent turns.
         <AccountMenu
           onClose={() => { setOverlay("none"); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-account")?.focus()); }}
           onSignOut={() => { setOverlay("none"); signOut().catch(() => showToast("Couldn’t sign out. Try again.")); }} />

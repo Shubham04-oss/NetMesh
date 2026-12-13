@@ -1,15 +1,17 @@
 // ⌘K search over chats and files (Search.dc.html).
 import { useEffect, useRef, useState } from "react";
 import type { Conversation } from "./mock";
-import { searchFiles } from "./mock";
 import { BubbleIcon, ClearIcon, DocIcon, SearchThin } from "./icons";
 
 type Row = { kind: "chat" | "file" | "ask"; id: string; title: string; sub: string; meta: string };
 const SCOPES = ["all", "chats", "files"] as const;
 type Scope = (typeof SCOPES)[number];
 
-export function SearchDialog({ chats, onOpenChat, onOpenFile, onAsk, onClose }: {
+export function SearchDialog({ chats, files, agentName, onOpenChat, onOpenFile, onAsk, onClose }: {
   chats: Conversation[];
+  /** Files the agent read: absolute path, path shown, and the chat it was read in. */
+  files: { path: string; label: string; chat: string }[];
+  agentName: string;
   onOpenChat: (id: string) => void;
   onOpenFile: (path: string) => void;
   onAsk: (q: string) => void;
@@ -25,8 +27,8 @@ export function SearchDialog({ chats, onOpenChat, onOpenFile, onAsk, onClose }: 
   const hit = (t: string, sub: string) => !needle || t.toLowerCase().includes(needle) || sub.toLowerCase().includes(needle);
   const chatRows: Row[] = scope === "files" ? [] : chats.filter((c) => hit(c.title, c.preview)).slice(0, needle ? 6 : 5)
     .map((c) => ({ kind: "chat", id: c.id, title: c.title, sub: c.preview, meta: c.updated }));
-  const fileRows: Row[] = scope === "chats" || (!needle && scope === "all") ? [] : searchFiles.filter((f) => hit(f.path, f.meta))
-    .map((f) => ({ kind: "file", id: f.path, title: f.path, sub: f.meta, meta: "" }));
+  const fileRows: Row[] = scope === "chats" || (!needle && scope === "all") ? [] : files.filter((f) => hit(f.label, f.chat))
+    .map((f) => ({ kind: "file", id: f.path, title: f.label, sub: f.chat, meta: "" }));
   const flat: Row[] = [...chatRows, ...fileRows, ...(needle ? [{ kind: "ask", id: "ask", title: q.trim(), sub: "", meta: "" } as Row] : [])];
   const act = Math.min(active, Math.max(0, flat.length - 1));
   const none = !!needle && !chatRows.length && !fileRows.length;
@@ -116,7 +118,7 @@ export function SearchDialog({ chats, onOpenChat, onOpenFile, onAsk, onClose }: 
             <div className="sp-opt" role="option" id={`sp-${flat.length - 1}`} aria-selected={act === flat.length - 1}
               onClick={() => onAsk(q.trim())} onMouseMove={() => act !== flat.length - 1 && setActive(flat.length - 1)}>
               <span className="sp-ic"><span className="sphere" aria-hidden="true" /></span>
-              <span className="sp-t"><span>Ask Atlas: “{q.trim()}”</span><span>Starts a new chat with this</span></span>
+              <span className="sp-t"><span>Ask {agentName}: “{q.trim()}”</span><span>Starts a new chat with this</span></span>
               <span className="sp-meta">↵</span>
             </div>
           )}

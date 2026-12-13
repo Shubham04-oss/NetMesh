@@ -28,7 +28,8 @@ export type HistoryTurn = { prompt: string; events: AgentEvent[] };
 /** Sidecar -> app. Every event carries the `id` of the request it belongs to. */
 export type AgentEvent =
   | { id: string; type: "session"; sessionId: string }
-  | { id: string; type: "tool"; toolId: string; label: string; doneLabel: string }
+  /** `path`: the absolute file or folder a Read, Glob or Grep call looks at, when it names one. */
+  | { id: string; type: "tool"; toolId: string; label: string; doneLabel: string; path?: string }
   | { id: string; type: "tool_done"; toolId: string; ok: boolean }
   /** A whole block of reply text. */
   | { id: string; type: "text"; text: string }

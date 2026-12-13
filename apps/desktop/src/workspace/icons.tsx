@@ -55,12 +55,6 @@ export const PulseIcon = ({ size = 20, ...r }: P) => (
 export const CheckIcon = ({ size = 14, ...r }: P) => (
   <svg {...stroke(size, r)}><path d="M5 12.67L9.68 17.35C11.93 13.41 15.05 10.04 18.8 7.48L19 7.34" /></svg>
 );
-export const MailIcon = ({ size = 17, ...r }: P) => (
-  <svg {...stroke(size, r)}><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m3.5 7.5 8.5 6 8.5-6" /></svg>
-);
-export const ArrowRight = ({ size = 15, ...r }: P) => (
-  <svg {...stroke(size, r)}><path d="M15.17 6C17.27 7.56 19.16 9.37 20.79 11.41C20.93 11.58 21 11.79 21 12M15.17 18C17.27 16.44 19.16 14.63 20.79 12.59C20.93 12.42 21 12.21 21 12M21 12H3" /></svg>
-);
 export const ArrowUp = ({ size = 16, ...r }: P) => (
   <svg {...stroke(size, r)}><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></svg>
 );
@@ -72,9 +66,6 @@ export const FolderIcon = ({ size = 14, ...r }: P) => (
 );
 export const SlidersIcon = ({ size = 14, ...r }: P) => (
   <svg {...stroke(size, r)}><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
-);
-export const SpinnerIcon = ({ size = 15, ...r }: P) => (
-  <svg {...stroke(size, { strokeWidth: 2.4, ...r })}><path d="M12 3a9 9 0 1 0 9 9" /></svg>
 );
 export const TickSmall = ({ size = 9, strokeWidth = 3.4 }: { size?: number; strokeWidth?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7" /></svg>
@@ -119,18 +110,9 @@ export function RowIcon({ name }: { name: keyof typeof ROW }) {
   return <svg {...stroke(15, {})}><path d={d1} /><path d={d2} /></svg>;
 }
 
-/** Brand marks used in the design (Gmail, Google Drive, Slack). */
+/** Gmail mark, shown in sample chats. */
 export const GmailMark = ({ size = 13 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z" /></svg>
-);
-export const GmailColor = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8v9.5c0 .8.7 1.5 1.5 1.5H7v-8.5z" fill="#4285F4" /><path d="M17 10.5V19h2.5c.8 0 1.5-.7 1.5-1.5V8z" fill="#34A853" /><path d="M3 8l9 6.75L21 8V6.8c0-1.6-1.8-2.5-3.1-1.6L12 9.6 6.1 5.2C4.8 4.3 3 5.2 3 6.8z" fill="#EA4335" /></svg>
-);
-export const DriveColor = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 3.5h7.6l6.2 10.8h-7.6z" fill="#FBBC04" /><path d="M8.2 3.5 2 14.3l3.8 6.6 6.2-10.8z" fill="#0F9D58" /><path d="M5.8 20.9h12.4l3.8-6.6H9.6z" fill="#4285F4" /></svg>
-);
-export const SlackColor = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="9" height="3.6" rx="1.8" fill="#36C5F0" /><rect x="13.4" y="2" width="3.6" height="9" rx="1.8" fill="#2EB67D" /><rect x="13" y="13.4" width="9" height="3.6" rx="1.8" fill="#ECB22E" /><rect x="7" y="13" width="3.6" height="9" rx="1.8" fill="#E01E5A" /></svg>
 );
 /** Step glyphs inside the tool-call orbs (Chat.dc.html). */
 export const StepGlyph = ({ icon }: { icon: "memory" | "gmail" | "terminal" }) =>
