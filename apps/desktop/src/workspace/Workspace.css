@@ -22,8 +22,9 @@ html[data-material]:not([data-material="none"]) .ws { background: transparent; }
   html[data-material]:not([data-material="none"]) .ws-aside { background: #0000008c; }
 }
 
-/* Pane widths for overlays that line up with the chat column; 0 when a pane is collapsed. */
-.ws { --nav-w: 264px; --aside-w: 320px; }
+/* Pane widths: --nav-size and --aside-size come from the dividers (Splitter.tsx; these are the defaults).
+   --nav-w and --aside-w are for overlays that line up with the chat column, 0 when a pane is collapsed. */
+.ws { --nav-size: 264px; --aside-size: 320px; --nav-w: var(--nav-size); --aside-w: var(--aside-size); }
 .ws[data-nav="closed"] { --nav-w: 0px; }
 .ws[data-aside="closed"] { --aside-w: 0px; }
 
@@ -33,14 +34,14 @@ html[data-material]:not([data-material="none"]) .ws { background: transparent; }
 /* ---------- Sidebar ---------- */
 .ws-nav {
   position: relative;
-  flex: 1 1 264px;
+  flex: 0 1 var(--nav-size);
   min-width: 0;
   box-sizing: border-box;
   padding: 0 12px 12px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  box-shadow: inset -0.5px 0 0 #ffffff12;
+  box-shadow: inset -0.5px 0 0 var(--ox-hair);
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
@@ -95,9 +96,9 @@ html[data-material]:not([data-material="none"]) .ws { background: transparent; }
 .ws-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 8px 28px 28px; }
 .ws-thread { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
 
-.msg-user { align-self: flex-end; max-width: 80%; margin: 0; padding: 12px 16px; border-radius: 20px 20px 6px 20px; background: #ffffff0f; box-shadow: inset 0 0 0 0.5px #ffffff12; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-user { align-self: flex-end; max-width: 80%; margin: 0; padding: 12px 16px; border-radius: 20px 20px 6px 20px; background: #ffffff0f; box-shadow: inset 0 0 0 0.5px var(--ox-hair); font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg-turn { display: flex; flex-direction: column; gap: 16px; }
-.msg-summary { align-self: flex-start; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 8px; border-radius: 9999px; box-shadow: inset 0 0 0 0.5px #ffffff14; font-size: 13px; color: var(--ox-ink-quiet); }
+.msg-summary { align-self: flex-start; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 8px; border-radius: 9999px; box-shadow: inset 0 0 0 0.5px var(--ox-hair); font-size: 13px; color: var(--ox-ink-quiet); }
 .msg-summary .sphere { width: 16px; height: 16px; }
 .msg-summary svg { flex-shrink: 0; color: var(--ox-ok); }
 .msg-body { color: var(--ox-ink-body); font-size: 15px; line-height: 1.65; }
@@ -199,15 +200,15 @@ html[data-material]:not([data-material="none"]) .ws { background: transparent; }
 .mp-tag { margin-inline-start: auto; padding-inline-start: 12px; font-size: var(--ox-text-sm); color: var(--ox-ink-muted); }
 .mp-item[aria-selected="true"] { background: var(--ox-selected); }
 .mp-item:focus-visible { outline-offset: -2px; }
-.mp-seg { display: flex; margin: 0 4px 4px; padding: 2px; border-radius: var(--ox-radius); background: #ffffff0a; box-shadow: inset 0 0 0 .5px #ffffff12; }
+.mp-seg { display: flex; margin: 0 4px 4px; padding: 2px; border-radius: var(--ox-radius); background: #ffffff0a; box-shadow: inset 0 0 0 .5px var(--ox-hair); }
 .mp-seg button { flex: 1 1 auto; height: calc(var(--ox-tab) - 4px); padding: 0 6px; border-radius: 5px; font-size: var(--ox-text-sm); white-space: nowrap; background: transparent; color: var(--ox-ink-quiet); }
 .mp-seg button[aria-pressed="true"] { background: #ffffff24; color: #fff; box-shadow: inset 0 .5px 0 #ffffff1f; }
 @media (hover: hover) { .mp-item:hover { background: #ffffff0a; } .mp-item[aria-selected="true"]:hover { background: var(--ox-selected); } .mp-seg button:not([aria-pressed="true"]):hover { color: var(--ox-ink); } }
 .ws-composer-note { max-width: 640px; margin: 10px auto 0; text-align: center; font-size: 12.5px; color: var(--ox-ink-faint); }
 
 /* ---------- Activity panel ---------- */
-.ws-aside { position: relative; flex: 1 1 320px; min-width: 0; box-sizing: border-box; padding: max(18px, var(--titlebar-inset-top, 0px)) 16px 20px; display: flex; flex-direction: column; gap: 24px; box-shadow: inset 0.5px 0 0 #ffffff12; overflow: auto; -webkit-user-select: none; user-select: none; }
-.seg { position: relative; display: flex; padding: 4px; border-radius: 9999px; background: #ffffff08; box-shadow: inset 0 0 0 0.5px #ffffff12; flex-shrink: 0; }
+.ws-aside { position: relative; flex: 0 1 var(--aside-size); min-width: 0; box-sizing: border-box; padding: max(18px, var(--titlebar-inset-top, 0px)) 16px 20px; display: flex; flex-direction: column; gap: 24px; box-shadow: inset 0.5px 0 0 var(--ox-hair); overflow: auto; -webkit-user-select: none; user-select: none; }
+.seg { position: relative; display: flex; padding: 4px; border-radius: 9999px; background: #ffffff08; box-shadow: inset 0 0 0 0.5px var(--ox-hair); flex-shrink: 0; }
 .seg-pill { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3); border-radius: 9999px; background: #ffffff14; box-shadow: inset 0 0.5px 0 #ffffff26, 0 1px 3px #00000080; transition: transform .25s var(--ease); }
 .seg button { position: relative; z-index: 1; flex: 1; height: var(--ox-tab); padding: 0; border-radius: 9999px; background: transparent; color: var(--ox-ink-muted); font-size: 13px; font-weight: 600; }
 .seg button[aria-selected="true"] { color: #fff; }
@@ -239,19 +240,26 @@ a.ws-item, button.ws-item { width: 100%; border-radius: 14px; background: transp
 .ws-item-text > span + span { font-size: 12.5px; color: var(--ox-ink-muted); }
 .ws-item-time { font-size: 12.5px; color: var(--ox-ink-faint); flex-shrink: 0; }
 .ws-item-status { font-size: 12.5px; color: var(--ox-ink-muted); }
-.switch { position: relative; width: 46px; height: 28px; flex-shrink: 0; padding: 0; border-radius: 9999px; background: #ffffff14; box-shadow: inset 0 0 0 0.5px #ffffff1f; }
-.switch[aria-checked="true"] { background: var(--ox-progress); }
-.switch > span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--ox-ink-quiet); box-shadow: 0 1px 3px #00000099; transition: translate .15s var(--ease), background-color .15s ease; }
-.switch[aria-checked="true"] > span { translate: 18px 0; background: #0b0b10; }
 .pill-sm { height: var(--ox-row); padding: 0 12px; border-radius: var(--ox-radius); font-size: var(--ox-text); }
+
+/* ---------- Pane dividers (Splitter.tsx) ---------- */
+/* An 8px grip over each pane's edge, below the title-bar band (which drags the window). The aside's grip sits mostly
+   over the aside, clear of the chat's scroll bar. Hidden while its pane is collapsed or a drawer (see the media queries). */
+.ws-split { position: relative; z-index: 3; flex: none; width: 8px; margin: var(--titlebar-inset-top, 0px) -4px 0; cursor: col-resize; touch-action: none; }
+.ws-split-aside { margin-inline: -2px -6px; }
+.ws-split:focus-visible { outline: 0; background: linear-gradient(var(--ox-focus), var(--ox-focus)) center / 2px 100% no-repeat; }
+.ws-split-aside:focus-visible { background-position: 1px 0; }
+.ws[data-nav="closed"] .ws-split-nav, .ws[data-aside="closed"] .ws-split-aside { display: none; }
+/* While dragging: the resize cursor everywhere, and no text selection. */
+html[data-resizing], html[data-resizing] * { cursor: col-resize !important; -webkit-user-select: none !important; user-select: none !important; }
 
 /* ---------- Overlays (menu, rename, delete, search, toast) ---------- */
 .ov { position: absolute; inset: 0; z-index: 20; }
 .ov * { box-sizing: border-box; }
 .ov button { transition: background-color .15s ease-out, color .15s ease-out; }
 .ov-scrim { position: absolute; inset: 0; background: #000000a6; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: rise-fade .25s ease-out both; }
-.ov-glass { background: var(--ox-glass); -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%); box-shadow: inset 0 0 0 .5px #ffffff17, 0 0 0 1px #00000066, 0 40px 120px -30px #000; }
-.ov-btn { height: var(--ox-row); padding: 0 12px; border-radius: var(--ox-radius); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: var(--ox-text); font-weight: 500; background: #ffffff0a; box-shadow: inset 0 0 0 .5px #ffffff1c; white-space: nowrap; }
+.ov-glass { background: var(--ox-glass); -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%); box-shadow: inset 0 0 0 .5px var(--ox-edge), 0 0 0 1px #00000066, 0 40px 120px -30px #000; }
+.ov-btn { height: var(--ox-row); padding: 0 12px; border-radius: var(--ox-radius); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: var(--ox-text); font-weight: 500; background: #ffffff0a; box-shadow: inset 0 0 0 .5px var(--ox-edge); white-space: nowrap; }
 .ov-quiet { background: transparent; box-shadow: none; color: var(--ox-ink-quiet); }
 .ov-text { height: auto; padding: 4px 6px; margin: -4px -6px; border-radius: 8px; background: transparent; box-shadow: none; color: #fff; font-weight: 600; }
 @media (hover: hover) { .ov-btn:hover { background: #ffffff12; } .ov-quiet:hover, .ov-text:hover { background: #ffffff0a; color: #fff; } }
@@ -273,14 +281,14 @@ a.ws-item, button.ws-item { width: 100%; border-radius: 14px; background: transp
 .cm-item[data-danger] svg { color: var(--ox-danger); }
 .cm-item kbd { margin-left: auto; font: inherit; font-size: 11.5px; color: var(--ox-ink-faint); }
 .cm-item:focus-visible { outline-offset: -2px; }
-.cm-sep { height: .5px; margin: 6px 4px; background: #ffffff14; }
+.cm-sep { height: .5px; margin: 6px 4px; background: var(--ox-hair); }
 .cm-rename { position: absolute; top: 11px; left: calc(var(--nav-w) + 18px); width: min(440px, calc(100% - var(--nav-w) - var(--aside-w) - 110px)); z-index: 22; display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 14px; animation: cm-in .2s var(--ease) both; }
 .cm-rename input { flex: 1; min-width: 0; height: var(--ox-row); padding: 0 10px; border-radius: var(--ox-radius); border: 1px solid transparent; background: #ffffff0a; box-shadow: inset 0 0 0 .5px #ffffff40, 0 0 0 4px #ffffff08; color: #fff; font: 600 15px var(--ox-font-ui); outline: 0; }
 .cm-dlg { position: absolute; left: 50%; top: 50%; width: 420px; max-width: calc(100% - 32px); translate: -50% -50%; padding: 24px; border-radius: 24px; display: flex; flex-direction: column; gap: 10px; animation: cm-modal .25s var(--ease) both; }
 @keyframes cm-modal { from { opacity: 0; transform: scale(.96); } }
 .cm-dlg h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; color: #fff; overflow-wrap: anywhere; }
 .cm-dlg p { margin: 0; color: var(--ox-ink-quiet); line-height: 1.55; }
-.cm-input { height: var(--ox-row); padding: 0 10px; border-radius: var(--ox-radius); border: 1px solid transparent; background: #ffffff0a; box-shadow: inset 0 0 0 .5px #ffffff26; color: #fff; font: 500 var(--ox-text) var(--ox-font-ui); outline: 0; }
+.cm-input { height: var(--ox-row); padding: 0 10px; border-radius: var(--ox-radius); border: 1px solid transparent; background: #ffffff0a; box-shadow: inset 0 0 0 .5px var(--ox-field-edge); color: #fff; font: 500 var(--ox-text) var(--ox-font-ui); outline: 0; }
 .ov-btn:disabled { opacity: .45; }
 .cm-input:focus { box-shadow: inset 0 0 0 .5px #ffffff40, 0 0 0 4px #ffffff08; }
 .cm-dlg-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
@@ -293,15 +301,16 @@ a.ws-item, button.ws-item { width: 100%; border-radius: 14px; background: transp
    A transition (not keyframes) so a second click mid-slide reverses from where it is. */
 @media (min-width: 861px) {
   .ws-nav { transition: margin .32s var(--ease), visibility 0s; }
-  .ws[data-nav="closed"] .ws-nav { margin-inline-start: -264px; visibility: hidden; transition: margin .32s var(--ease), visibility 0s .32s; }
+  .ws[data-nav="closed"] .ws-nav { margin-inline-start: calc(-1 * var(--nav-size)); visibility: hidden; transition: margin .32s var(--ease), visibility 0s .32s; }
 }
 @media (min-width: 1101px) {
   .ws-aside { transition: margin .32s var(--ease), visibility 0s; }
-  .ws[data-aside="closed"] .ws-aside { margin-inline-end: -320px; visibility: hidden; transition: margin .32s var(--ease), visibility 0s .32s; }
+  .ws[data-aside="closed"] .ws-aside { margin-inline-end: calc(-1 * var(--aside-size)); visibility: hidden; transition: margin .32s var(--ease), visibility 0s .32s; }
 }
 /* Medium and narrow windows: three panes no longer fit, so the activity panel opens as a drawer over the chat. */
 @media (max-width: 1100px) {
   .ws { --aside-w: 0px; }
+  .ws-split-aside { display: none; }
   .ws-aside { position: fixed; top: 0; bottom: 0; right: 0; z-index: 40; width: min(86vw, 340px); flex: none; background: #0b0b0d; overflow-y: auto; visibility: hidden; translate: 100% 0; box-shadow: -.5px 0 0 #ffffff17, -12px 0 40px #00000080; transition: translate .2s var(--ease), visibility 0s linear .2s; }
   .ws[data-drawer="activity"] .ws-aside { translate: 0 0; visibility: visible; transition: translate .2s var(--ease); }
   /* A light dim, no blur: the chat stays readable behind the drawer; a click on it or Escape closes the drawer. */
@@ -309,6 +318,7 @@ a.ws-item, button.ws-item { width: 100%; border-radius: 14px; background: transp
   .ws[data-drawer="chats"] .ws-scrim, .ws[data-drawer="activity"] .ws-scrim { opacity: 1; pointer-events: auto; }
 }
 @media (max-width: 860px) {
+  .ws-split-nav { display: none; }
   .ws-main { flex: 1 1 100%; }
   .ws-main > .ws-header { display: none; }
   .ws-scroll, .ws-composer { padding-left: 16px; padding-right: 16px; }
@@ -329,5 +339,5 @@ a.ws-item, button.ws-item { width: 100%; border-radius: 14px; background: transp
   .ov *, .ov-toast { animation-duration: .01s !important; transition-duration: .01s !important; }
   .ov-drain { animation-duration: 5s !important; }
   .ws-nav, .ws-aside, .ws-scrim { transition: visibility 0s !important; }
-  .seg-pill, .cm-hl, .switch > span { transition: none; }
+  .seg-pill, .cm-hl { transition: none; }
 }

@@ -31,6 +31,12 @@ tauri-plugin-dialog = "2"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Already in the tree through tauri. Reads Reduce Transparency and follows its change notification.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSNotification", "NSOperation", "NSString", "block2"] }
+block2 = "0.6"
+
 [target.'cfg(windows)'.dependencies]
 # Same version tauri uses internally; needed for the Mica -> Acrylic fallback.
 window-vibrancy = "0.8"

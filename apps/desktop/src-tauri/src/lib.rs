@@ -70,12 +70,74 @@ fn clear_secret(name: String) -> Result<(), String> {
     }
 }
 
-/// Native window material actually in effect: "vibrancy" | "mica" | "acrylic" | "none".
+/// Native window material set up at launch: "vibrancy" | "mica" | "acrylic" | "none".
+/// `window_material` reports "none" instead while macOS's Reduce Transparency is on.
 struct WindowMaterial(&'static str);
 
 #[tauri::command]
 fn window_material(material: tauri::State<'_, WindowMaterial>) -> &'static str {
+    #[cfg(target_os = "macos")]
+    if reduce_transparency() {
+        return "none";
+    }
     material.0
+}
+
+/// System Settings › Accessibility › Display › Reduce Transparency.
+/// WKWebView has no `prefers-reduced-transparency`, so AppKit is asked instead.
+#[cfg(target_os = "macos")]
+fn reduce_transparency() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
+}
+
+/// Reduce Transparency, now and whenever it changes: the window drops or restores its vibrancy, and the page
+/// hears "window-material" ("none" or "vibrancy") so it paints opaque or lets the blur through.
+#[cfg(target_os = "macos")]
+fn follow_reduce_transparency(app: &tauri::App) {
+    use block2::RcBlock;
+    use objc2_app_kit::{NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification};
+    use objc2_foundation::NSNotification;
+    use std::{
+        ptr::NonNull,
+        sync::atomic::{AtomicBool, Ordering},
+    };
+
+    let handle = app.handle().clone();
+    // The window opens with the vibrancy from tauri.macos.conf.json.
+    let reduced = AtomicBool::new(false);
+    let apply = move || {
+        let reduce = reduce_transparency();
+        // The notification also fires for Increase Contrast, Reduce Motion and the other display options.
+        if reduced.swap(reduce, Ordering::Relaxed) == reduce {
+            return;
+        }
+        if let Some(window) = handle.get_webview_window("main") {
+            let effects = if reduce {
+                None
+            } else {
+                handle.config().app.windows.first().and_then(|w| w.window_effects.clone())
+            };
+            if let Err(err) = window.set_effects(effects) {
+                eprintln!("failed to set window effects: {err}");
+            }
+        }
+        let _ = handle.emit("window-material", if reduce { "none" } else { "vibrancy" });
+    };
+    apply();
+
+    let block = RcBlock::new(move |_: NonNull<NSNotification>| apply());
+    // SAFETY: the name is AppKit's own constant, there is no object filter, and a nil queue runs the block on
+    // the posting thread (the main thread for workspace notifications), where everything it touches is safe.
+    let observer = unsafe {
+        NSWorkspace::sharedWorkspace().notificationCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification),
+            None,
+            None,
+            &block,
+        )
+    };
+    // Observed for the app's whole life, so the token is never removed.
+    std::mem::forget(observer);
 }
 
 /// The design is drawn 1:1 in CSS px, about 15% larger than native macOS text; scale the page to Mac density.
@@ -91,6 +153,7 @@ fn apply_window_material(app: &tauri::App) -> &'static str {
     {
         eprintln!("failed to set webview zoom: {err}");
     }
+    follow_reduce_transparency(app);
     "vibrancy"
 }
 
