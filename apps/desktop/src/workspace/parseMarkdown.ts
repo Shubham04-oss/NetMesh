@@ -107,6 +107,7 @@ function parseLines(lines: string[]): Block[] {
 }
 
 const URL_END = /[).,;:!?'"]+$/;
+const isHttps = (u: string) => { try { return new URL(u).protocol === "https:"; } catch { return false; } };
 
 /** Parses bold, italic, `code`, [links](https://…), bare https:// links and backslash escapes. */
 export function parseInline(src: string, open = false): Inline[] {
@@ -148,7 +149,7 @@ export function parseInline(src: string, open = false): Inline[] {
       const link = /^\[([^\]]*)\]\(\s*<?([^)\s<>"]*)>?\s*\)/.exec(rest);
       if (link) {
         const kids = parseInline(link[1]);
-        if (/^https:\/\//i.test(link[2])) push({ k: "a", href: link[2], kids });
+        if (isHttps(link[2])) push({ k: "a", href: link[2], kids });
         else { if (text) out.push(text); text = ""; out.push(...kids); } // only https links open; others stay text
         i += link[0].length;
         continue;
@@ -158,7 +159,7 @@ export function parseInline(src: string, open = false): Inline[] {
     }
     if ((c === "h" || c === "H") && /\W/.test(src[i - 1] ?? " ")) {
       const url = /^https:\/\/[^\s<>"]+/i.exec(rest)?.[0].replace(URL_END, "");
-      if (url && url.length > 8) { push({ k: "a", href: url, kids: [url] }); i += url.length; continue; }
+      if (url && isHttps(url)) { push({ k: "a", href: url, kids: [url] }); i += url.length; continue; }
     }
     text += c; i++;
   }

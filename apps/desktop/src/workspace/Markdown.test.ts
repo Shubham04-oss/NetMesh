@@ -71,6 +71,7 @@ describe("markdown inline", () => {
       { k: "a", href: "https://a.dev/x", kids: ["docs"] }, " and (", { k: "a", href: "https://b.dev", kids: ["https://b.dev"] }, ").",
     ]);
     expect(parseInline("[x](javascript:alert(1)) [y](file:///etc/passwd)")).toEqual(["x", ") ", "y"]);
+    expect(parseInline("[z](https://:) https://:")).toEqual(["z", " https://:"]);
   });
 });
 
@@ -109,6 +110,10 @@ describe("markdown rendering", () => {
     expect(out).toContain('<a href="https://a.dev/"');
     expect(out).toContain("&lt;img");
     expect(out).toContain("&lt;/pre&gt;&lt;script&gt;");
+  });
+
+  it("shows the host of a link whose label hides it", () => {
+    expect(html("[docs](https://evil.dev/?q=secret) https://a.dev")).toMatch(/>docs<\/a><span class="md-host"> \(evil\.dev\)<\/span>.*>https:\/\/a\.dev<\/a><\/p>/);
   });
 
   it("renders each construct with its element", () => {

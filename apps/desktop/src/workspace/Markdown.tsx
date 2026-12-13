@@ -44,12 +44,19 @@ function renderInline(nodes: Inline[], fade: boolean): ReactNode[] {
       case "i": return <em key={i}>{renderInline(n.kids, fade)}</em>;
       case "a":
         // A link still streaming has no href yet; it keeps the same element so nothing remounts once it arrives.
-        return n.href
-          ? <a key={i} href={n.href} title={n.href} onClick={open(n.href)} onAuxClick={open(n.href)}>{renderInline(n.kids, fade)}</a>
-          : <a key={i}>{renderInline(n.kids, fade)}</a>;
+        if (!n.href) return <a key={i}>{renderInline(n.kids, fade)}</a>;
+        return (
+          <Fragment key={i}>
+            <a href={n.href} title={n.href} onClick={open(n.href)} onAuxClick={open(n.href)}>{renderInline(n.kids, fade)}</a>
+            {/* Replies can echo text planted in a file, so a link never hides where it goes. */}
+            {label(n.kids) !== n.href && <span className="md-host"> ({new URL(n.href).host})</span>}
+          </Fragment>
+        );
     }
   });
 }
+
+const label = (nodes: Inline[]): string => nodes.map((n) => (typeof n === "string" ? n : "text" in n ? n.text : label(n.kids))).join("");
 
 /** Opens the link in the default browser; the webview itself never navigates. */
 const open = (href: string) => (e: MouseEvent) => {
