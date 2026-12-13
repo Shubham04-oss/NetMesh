@@ -1,6 +1,8 @@
 // Left pane: brand, agent, new chat / search, chat list, account (Main.dc.html <nav>).
 import type { User } from "@netmesh/shared";
 import type { Agent, Conversation } from "./mock";
+import type { Avatar } from "../lib/settings";
+import { ORBS } from "./settings/AgentFields";
 import { ChatIcon, ChevronDown, CloseIcon, Logo, SearchIcon, SidebarIcon } from "./icons";
 import { isMac, MOD } from "../lib/commands";
 
@@ -12,8 +14,10 @@ export function displayName(user: User | null): string {
   return name || user?.email || "You";
 }
 
-export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, onChatMenu, onNew, onSearch, onAccount, onCollapse, onClose }: {
+export function Sidebar({ agent, avatar = "silver", chats, currentId, needsYou, userName, onPick, onChatMenu, onNew, onSearch, onAccount, onCollapse, onClose }: {
   agent: Agent;
+  /** The orb colour chosen in Settings. */
+  avatar?: Avatar;
   chats: Conversation[];
   currentId: string | null;
   needsYou: (c: Conversation) => boolean;
@@ -41,7 +45,7 @@ export function Sidebar({ agent, chats, currentId, needsYou, userName, onPick, o
       <button type="button" className="btn-quiet ws-close" aria-label="Close chats" onClick={onClose}><CloseIcon /></button>
 
       <section aria-label="Your agent" className="ws-agent">
-        <span aria-hidden="true" className="ws-agent-orb" />
+        <span aria-hidden="true" className="ws-agent-orb" style={{ background: ORBS[avatar].sphere }} />
         <p className="ws-agent-name">{agent.name}</p>
         <p className="ws-agent-status">{agent.status}</p>
       </section>

@@ -73,6 +73,8 @@ export async function installMenuBar() {
     items: [
       await PredefinedMenuItem.new({ item: { About: { name: "Oryxa", version } }, text: "About Oryxa" }),
       await separator(),
+      await commandItem("settings"),
+      await separator(),
       await PredefinedMenuItem.new({ item: "Services" }),
       await separator(),
       await PredefinedMenuItem.new({ item: "Hide", text: "Hide Oryxa" }),

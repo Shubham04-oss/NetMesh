@@ -10,12 +10,15 @@ import { nowRun, readFiles, recentSteps } from "./activity";
 import { AccountMenu, ChatMenu, DeleteDialog, RenameBar, Toast } from "./ChatOptions";
 import { SearchDialog } from "./SearchDialog";
 import { ApiKeyDialog } from "./ApiKeyDialog";
+import { Settings as SettingsSheet, type SettingsTab } from "./settings/Settings";
+import { AgentTab } from "./settings/AgentTab";
+import { AccountTab } from "./settings/AccountTab";
 import { BUSY, type TurnActions } from "./Turn";
 import { applyAgentEvent } from "./agentTurn";
 import { archiveChat, askLocalAgent, deleteChat, listChats, loadChat, localAgentStatus, localAgentsAvailable, pickFolder, renameChat, revealFile, unarchiveChat } from "../lib/native/agent";
 import { replayTurns, toConversation } from "./history";
 import { openExternal } from "../lib/native/auth";
-import { folderName, loadSettings, saveSettings, type Settings } from "../lib/settings";
+import { agentNameOf, avatarOf, folderName, loadSettings, saveSettings, type Settings } from "../lib/settings";
 import { SetupCard, type Blocker } from "./Setup";
 import { ModelPicker } from "./ModelPicker";
 import type { Effort } from "@netmesh/shared";
@@ -63,6 +66,13 @@ export function Workspace() {
   const { getAccessToken, user, signOut } = useAuth();
   const [settings, setSettings] = useState(loadSettings);
   const updateSettings = (patch: Partial<Settings>) => setSettings((s) => { const next = { ...s, ...patch }; saveSettings(next); return next; });
+  // The Settings sheet: its tab while open, and what to focus again when it closes.
+  const [sheet, setSheet] = useState<SettingsTab | null>(null);
+  const sheetOpener = useRef<HTMLElement | null>(null);
+  const openSettings = (tab: SettingsTab = "agent", from?: HTMLElement | null) => {
+    sheetOpener.current = from ?? (document.activeElement as HTMLElement | null);
+    setSheet(tab);
+  };
 
   // Can Claude Code answer? null while the first check runs, or outside the desktop app.
   const [status, setStatus] = useState<Awaited<ReturnType<typeof localAgentStatus>> | { error: string } | null>(null);
@@ -88,7 +98,7 @@ export function Workspace() {
   const busy = !!lastMsg && lastMsg.role === "assistant" && !!lastMsg.live && BUSY.includes(lastMsg.phase);
   const agent = {
     ...(agents.find((a) => a.id === agentId) ?? agents[0]),
-    ...(agentId === LOCAL ? { name: settings.agentName?.trim() || "Atlas" } : {}),
+    ...(agentId === LOCAL ? { name: agentNameOf(settings) } : {}),
     status: run ? run.step : blocker ? "Needs setup" : "Ready when you are",
   };
 
@@ -230,10 +240,10 @@ export function Workspace() {
   const newChat = () => { setCurrentId(null); setDrawer("none"); setOverlay("none"); };
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && drawer !== "none") setDrawer("none"); };
+    const onKey = (e: KeyboardEvent) => { if (!sheet && e.key === "Escape" && drawer !== "none") setDrawer("none"); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [drawer]);
+  }, [drawer, sheet]);
 
   // Return focus to the options button after the menu / dialogs close.
   const optionsReturn = () => document.querySelector<HTMLElement>(".ws-more")?.focus();
@@ -272,7 +282,8 @@ export function Workspace() {
   const activityShown = asideDocked ? asideOpen : drawer === "activity";
   const toggleSidebar = () => (matchMedia(NARROW).matches ? setDrawer((d) => (d === "chats" ? "none" : "chats")) : setNavOpen((o) => !o));
   const toggleActivity = () => (asideDocked ? setAsideOpen((o) => !o) : setDrawer((d) => (d === "activity" ? "none" : "activity")));
-  useCommands({
+  useCommands(sheet ? {} : {
+    settings: () => { setOverlay("none"); openSettings(); },
     newChat,
     chooseFolder: localAgentsAvailable() && (() => void changeFolder()),
     search: () => setOverlay((o) => (o === "search" ? "none" : "search")),
@@ -293,12 +304,12 @@ export function Workspace() {
     { label: COMMANDS.delete.label, action: () => { pick(c.id); setOverlay("delete"); } },
   ]);
 
-  const modal = overlay !== "none";
+  const modal = overlay !== "none" || !!sheet;
   return (
     <div className="ws" data-drawer={drawer} data-nav={navOpen ? "open" : "closed"} data-aside={asideOpen ? "open" : "closed"}>
       <div className="ws-panes" style={{ display: "contents" }} aria-hidden={modal || undefined} inert={modal || undefined}>
         <Sidebar
-          agent={agent} chats={chats} currentId={currentId} needsYou={needsYou} userName={displayName(user)}
+          agent={agent} avatar={avatarOf(settings)} chats={chats} currentId={currentId} needsYou={needsYou} userName={displayName(user)}
           onPick={pick} onChatMenu={chatMenu} onNew={newChat} onSearch={() => setOverlay("search")} onAccount={() => setOverlay("account")}
           onCollapse={() => { setNavOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-expand")?.focus()); }}
           onClose={() => setDrawer("none")}
@@ -352,7 +363,17 @@ export function Workspace() {
         // Signing out unmounts the workspace (AuthGate shows sign-in); its cleanup stops agent turns.
         <AccountMenu
           onClose={() => { setOverlay("none"); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-account")?.focus()); }}
-          onSignOut={() => { setOverlay("none"); signOut().catch(() => showToast("Couldn’t sign out. Try again.")); }} />
+          onSignOut={() => { setOverlay("none"); signOut().catch(() => showToast("Couldn’t sign out. Try again.")); }}
+          onSettings={() => { setOverlay("none"); openSettings("agent", document.querySelector<HTMLElement>(".ws-account")); }} />
+      )}
+      {sheet && (
+        <SettingsSheet tab={sheet} onTab={setSheet}
+          onClose={() => { setSheet(null); requestAnimationFrame(() => sheetOpener.current?.focus()); }}
+          panels={{
+            agent: <AgentTab settings={settings} onChange={updateSettings} models={models} onChooseFolder={localAgentsAvailable() ? chooseDefaultFolder : undefined} />,
+            claude: null, // slice C mounts ClaudeTab here
+            account: <AccountTab />,
+          }} />
       )}
       {overlay === "key" && <ApiKeyDialog onClose={() => setOverlay("none")} onDone={(t) => { showToast(t); checkStatus(); }} />}
       {toast && <Toast text={toast.text} onUndo={toast.undo} />}
