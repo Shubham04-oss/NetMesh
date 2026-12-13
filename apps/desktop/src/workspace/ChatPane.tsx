@@ -62,7 +62,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const title = conv?.title ?? "New chat";
-  const asked = !!conv?.messages.some((m) => m.role === "assistant" && m.live);
+  const asked = !!conv?.messages.some((m) => m.role === "assistant");
   const last = conv?.messages[conv.messages.length - 1];
   // Both come only from the local agent, after a finished turn, so Atlas chats show neither.
   const context = conv?.messages.filter((m): m is AssistantMessage => m.role === "assistant" && !!m.context).pop()?.context;
