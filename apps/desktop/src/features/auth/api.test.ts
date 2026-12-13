@@ -68,4 +68,20 @@ describe("authApi AuthResult handling", () => {
     expect(init.method).toBe("GET");
     expect((init.headers as Record<string, string>).authorization).toBe("Bearer tok");
   });
+
+  it("sends the bearer token on the account routes", async () => {
+    const calls: [string, RequestInit][] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      calls.push([url, init]);
+      return new Response(JSON.stringify(url.endsWith("/sign-in-methods") ? { password: true, oauth: ["GoogleOAuth"], emailCode: true } : { ok: true }), { status: 200 });
+    }));
+    expect(await authApi.signInMethods("tok")).toEqual({ password: true, oauth: ["GoogleOAuth"], emailCode: true });
+    await authApi.changePassword("tok", { currentPassword: "old", newPassword: "new-password-1" });
+    await authApi.deleteAccount("tok", { email: "ada@oryxa.in" });
+    expect(calls.map(([u, i]) => [u.replace("http://localhost:8787", ""), i.method, (i.headers as Record<string, string>).authorization, i.body && JSON.parse(i.body as string)])).toEqual([
+      ["/auth/sign-in-methods", "GET", "Bearer tok", undefined],
+      ["/auth/password/change", "POST", "Bearer tok", { currentPassword: "old", newPassword: "new-password-1" }],
+      ["/auth/account/delete", "POST", "Bearer tok", { email: "ada@oryxa.in" }],
+    ]);
+  });
 });

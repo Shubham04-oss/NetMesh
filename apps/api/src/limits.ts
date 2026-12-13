@@ -13,6 +13,11 @@ export class UserStore extends DurableObject<Env> {
     await this.ctx.storage.put("atlas", { day, used: used + 1 });
     return true;
   }
+
+  /** Deletes everything kept for this user, when their account is deleted. */
+  async clear(): Promise<void> {
+    await this.ctx.storage.deleteAll();
+  }
 }
 
 const tooMany = (message: string) => Response.json({ error: { code: "rate_limited", message } } satisfies ApiErrorBody, { status: 429 });

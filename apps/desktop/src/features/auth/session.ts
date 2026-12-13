@@ -81,6 +81,13 @@ export function createAuthStore() {
     return inflight;
   }
 
+  async function getAccessToken(): Promise<string | null> {
+    if (state.status !== "signed_in") return null;
+    const exp = accessToken ? jwtExpiry(accessToken) : null;
+    if (accessToken && (exp === null || exp - Date.now() > 10_000)) return accessToken;
+    return refresh().catch(() => null);
+  }
+
   return {
     getState: () => state,
     subscribe(l: () => void) {
@@ -101,11 +108,13 @@ export function createAuthStore() {
       await adopt(result.session);
       set({ status: "signed_in", user: result.user, notice: null });
     },
-    async getAccessToken(): Promise<string | null> {
-      if (state.status !== "signed_in") return null;
-      const exp = accessToken ? jwtExpiry(accessToken) : null;
-      if (accessToken && (exp === null || exp - Date.now() > 10_000)) return accessToken;
-      return refresh().catch(() => null);
+    getAccessToken,
+    /** Deletes the account on the server, then forgets this Mac's session so the sign-in screen shows. */
+    async deleteAccount(email: string) {
+      const token = await getAccessToken();
+      if (!token) throw new AuthError("no_session", "Sign in again, then try again.");
+      await authApi.deleteAccount(token, { email });
+      await dropLocal("Your account is deleted.");
     },
     async signOut() {
       const token = accessToken;
@@ -138,5 +147,5 @@ export function useAuthStore(): AuthStore {
 export function useAuth() {
   const store = useAuthStore();
   const { status, user } = useSyncExternalStore(store.subscribe, store.getState);
-  return { status, user, signOut: store.signOut, getAccessToken: store.getAccessToken };
+  return { status, user, signOut: store.signOut, getAccessToken: store.getAccessToken, deleteAccount: store.deleteAccount };
 }
