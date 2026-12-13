@@ -26,7 +26,7 @@ function replyMenu(m: AssistantMessage, e: React.MouseEvent<HTMLElement>) {
   ]);
 }
 
-export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, picker, setup, hint, blocked, busy, toolsOn, actionsFor, onSend, onStop, onOptions, onTools, onExpand, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
+export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, picker, setup, hint, blocked, busy, toolsOn, actionsFor, onSend, onStop, onOptions, onTools, nav, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
   conv: Conversation | null;
   agentName: string;
   /** Signed-in user's first name; the greeting drops it when missing. */
@@ -50,7 +50,8 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
   onStop: () => void;
   onOptions: () => void;
   onTools: () => void;
-  onExpand: () => void;
+  /** The sidebar's header buttons, shown here while the sidebar is hidden. */
+  nav?: ReactNode;
   /** Whether the activity panel is showing, docked (wide windows) or as a drawer (medium windows). */
   asideOpen: boolean;
   onToggleAside: () => void;
@@ -77,7 +78,8 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
   const mounted = useRef(false);
   useEffect(() => {
     setDraft("");
-    if (mounted.current) input.current?.focus();
+    // Not while ↑/↓ walk the chat list.
+    if (mounted.current && !document.activeElement?.closest("[role=listbox]")) input.current?.focus();
     mounted.current = true;
   }, [conv?.id]);
 
@@ -101,7 +103,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
       </div>
 
       <header className="ws-header fade" data-tauri-drag-region>
-        <button type="button" className="btn-quiet ws-icon-btn ws-expand" aria-label="Expand sidebar" onClick={onExpand}><SidebarIcon /></button>
+        {nav}
         <div className="ws-header-text" data-tauri-drag-region>
           <h1 className="trunc" title={title}>{title}</h1>
           <span className="ws-header-sub" title={folder ?? undefined}>{folder ? `${agentName} · ${folderName(folder)}` : `With ${agentName}`} · only you can see this</span>

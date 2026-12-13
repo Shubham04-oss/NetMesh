@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export type WindowMaterial = "vibrancy" | "mica" | "acrylic" | "none";
 
@@ -30,4 +31,9 @@ export async function applyWindowMaterial(): Promise<WindowMaterial> {
   root.style.setProperty("--titlebar-inset-left", `${mac ? MACOS_TITLEBAR_INSET.left / MACOS_ZOOM : 0}px`);
   root.style.setProperty("--titlebar-inset-top", `${mac ? MACOS_TITLEBAR_INSET.top / MACOS_ZOOM : 0}px`);
   return material;
+}
+
+/** The window's title: the Window menu, Mission Control and ⌘` show it (the title bar hides it). */
+export async function setWindowTitle(title: string) {
+  if (isTauri()) await getCurrentWindow().setTitle(title).catch(() => {});
 }
