@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "./Workspace.css";
 import type { AssistantMessage, Conversation, Message } from "./mock";
 import { agents, conversations } from "./mock";
-import { Sidebar, displayName } from "./Sidebar";
+import { NavButtons, Sidebar, displayName } from "./Sidebar";
 import { ChatPane } from "./ChatPane";
 import { ActivityPanel, AGENT_TOOLS, type PanelTab } from "./ActivityPanel";
 import { nowRun, readFiles, recentSteps } from "./activity";
@@ -30,6 +30,7 @@ import { askAtlas, toCloudMessages } from "./cloud";
 import type { AgentEvent } from "@netmesh/shared";
 import { COMMANDS } from "../lib/commands";
 import { showContextMenu, useCommands } from "../lib/native/menu";
+import { setWindowTitle } from "../lib/native/window";
 
 const LOCAL = "workspace-reader";
 /** Matches Workspace.css: at this width and up the activity panel docks beside the chat; below it, it is a drawer. */
@@ -248,8 +249,18 @@ export function Workspace() {
   };
 
   // ---- Navigation ----
-  const pick = (id: string) => { setCurrentId(id); setDrawer("none"); setOverlay("none"); loadMessages(chats.find((c) => c.id === id)); };
+  const pick = (id: string, fromKeys = false) => {
+    setCurrentId(id);
+    if (!fromKeys) setDrawer("none");
+    setOverlay("none");
+    loadMessages(chats.find((c) => c.id === id));
+  };
   const newChat = () => { setCurrentId(null); setDrawer("none"); setOverlay("none"); };
+
+  // The window's title (Window menu, Mission Control, ⌘`) follows the chat on show.
+  const title = conv?.title;
+  useEffect(() => { void setWindowTitle(title ?? "Oryxa"); }, [title]);
+  useEffect(() => () => void setWindowTitle("Oryxa"), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (!sheet && e.key === "Escape" && drawer !== "none") setDrawer("none"); };
@@ -287,6 +298,13 @@ export function Workspace() {
     }
   };
 
+  const rename = (c: Conversation, t: string) => {
+    const retitle = (title: string) => setChats((cs) => cs.map((x) => (x.id === c.id ? { ...x, title } : x)));
+    retitle(t);
+    showToast(`Renamed to “${t}”`);
+    if (c.sessionId) renameChat(c.sessionId, t).catch(() => { retitle(c.title); showToast("Couldn’t rename this chat. Try again."); });
+  };
+
   const openFile = (path: string) => void revealFile(path).catch(() => showToast("Couldn’t show that file in Finder"));
 
   // ---- Menu bar, keyboard shortcuts and right-click menus (lib/commands) ----
@@ -305,6 +323,7 @@ export function Workspace() {
     rename: conv && (() => setOverlay("rename")),
     archive: conv && (() => removeCurrent("archived")),
     delete: conv && (() => setOverlay("delete")),
+    undo: toast?.undo,
   }, {
     toggleSidebar: sidebarShown ? "Hide Sidebar" : "Show Sidebar",
     toggleActivity: activityShown ? "Hide Activity" : "Show Activity",
@@ -316,15 +335,21 @@ export function Workspace() {
     { label: COMMANDS.delete.label, action: () => { pick(c.id); setOverlay("delete"); } },
   ]);
 
+  // The sidebar toggle, Search and New chat; the toggle hands focus to its twin on the other side.
+  const navButtons = (
+    <NavButtons sidebarShown={sidebarShown} onSearch={() => setOverlay("search")} onNew={newChat} onToggleSidebar={() => {
+      toggleSidebar();
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(sidebarShown ? ".ws-header .ws-toggle" : ".ws-top .ws-toggle")?.focus());
+    }} />
+  );
+
   const modal = overlay !== "none" || !!sheet;
   return (
     <div className="ws" data-drawer={drawer} data-nav={navOpen ? "open" : "closed"} data-aside={asideOpen ? "open" : "closed"}>
       <div className="ws-panes" style={{ display: "contents" }} aria-hidden={modal || undefined} inert={modal || undefined}>
         <Sidebar
           agent={agent} avatar={avatarOf(settings)} chats={chats} currentId={currentId} needsYou={needsYou} userName={displayName(user)}
-          onPick={pick} onChatMenu={chatMenu} onNew={newChat} onSearch={() => setOverlay("search")} onAccount={() => setOverlay("account")}
-          onCollapse={() => { setNavOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-expand")?.focus()); }}
-          onClose={() => setDrawer("none")}
+          onPick={pick} onRename={rename} onChatMenu={chatMenu} onAgent={(e) => openSettings("agent", e.currentTarget)} nav={navButtons} onAccount={() => setOverlay("account")}
         />
         <ChatPane
           conv={conv} agentName={agent.name} firstName={user?.firstName?.trim() || null} busy={busy}
@@ -339,7 +364,7 @@ export function Workspace() {
             onUseKey={status && "billing" in status && status.billing === "plan" ? () => setOverlay("key") : undefined} />}
           actionsFor={actionsFor} onSend={send} onStop={stop} onOptions={() => setOverlay("menu")}
           onTools={() => { setTab("tools"); showActivity(); }}
-          onExpand={() => { setNavOpen(true); requestAnimationFrame(() => document.querySelector<HTMLElement>(".ws-brand .ws-icon-btn")?.focus()); }}
+          nav={!navOpen && navButtons}
           asideOpen={activityShown}
           onToggleAside={toggleActivity}
           onOpenDrawer={setDrawer} drawer={drawer}
@@ -359,15 +384,9 @@ export function Workspace() {
         }} />
       )}
       {overlay === "rename" && conv && (
-        <RenameBar title={conv.title} onCancel={closeOverlay} onSave={(t) => {
-          const retitle = (title: string) => setChats((cs) => cs.map((c) => (c.id === conv.id ? { ...c, title } : c)));
-          retitle(t);
-          closeOverlay();
-          showToast(`Renamed to “${t}”`);
-          if (conv.sessionId) renameChat(conv.sessionId, t).catch(() => { retitle(conv.title); showToast("Couldn’t rename this chat. Try again."); });
-        }} />
+        <RenameBar title={conv.title} onCancel={closeOverlay} onSave={(t) => { closeOverlay(); rename(conv, t); }} />
       )}
-      {overlay === "delete" && conv && <DeleteDialog title={conv.title} remembers={agent.kind === "cloud"} onCancel={closeOverlay} onDelete={() => removeCurrent("deleted")} />}
+      {overlay === "delete" && conv && <DeleteDialog title={conv.title} onCancel={closeOverlay} onDelete={() => removeCurrent("deleted")} />}
       {overlay === "search" && (
         <SearchDialog chats={chats} files={files} agentName={agent.name} onClose={() => setOverlay("none")} onOpenChat={pick}
           onOpenFile={(p) => { setOverlay("none"); openFile(p); }}

@@ -36,39 +36,42 @@ html[data-material]:not([data-material="none"]) .ws { background: transparent; }
   flex: 1 1 264px;
   min-width: 0;
   box-sizing: border-box;
-  padding: max(20px, var(--titlebar-inset-top, 0px)) 16px 16px;
+  padding: 0 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 12px;
   box-shadow: inset -0.5px 0 0 #ffffff12;
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
 }
-.ws-brand { position: relative; display: flex; align-items: center; gap: 10px; height: 32px; padding-inline-start: 4px; }
-.ws-brand-name { font-family: var(--ox-font); font-size: 18px; font-weight: 700; letter-spacing: -0.03em; }
 .ws-icon-btn { width: 32px; height: 32px; padding: 0; border-radius: 9999px; display: grid; place-items: center; flex-shrink: 0; }
-.ws-brand .ws-icon-btn { margin-inline-start: auto; }
 
-.ws-agent { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 4px; }
-.ws-agent-orb { position: relative; width: 72px; height: 72px; border-radius: 50%; background: var(--ox-sphere); box-shadow: inset 0 1px 0 #ffffff66, inset 0 -6px 14px #00000066, 0 0 0 6px #ffffff06, 0 18px 44px -14px #bdbdc488; }
-.ws-agent-name { margin: 10px 0 0; font-size: 18px; font-weight: 600; letter-spacing: -0.015em; }
-.ws-agent-status { margin: 0; max-width: 100%; font-size: 12.5px; color: var(--ox-ink-muted); text-align: center; }
+/* Title-bar row: the traffic lights' band (40pt on macOS, 40px elsewhere); the buttons sit right, the rest drags the window. */
+.ws-top { display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0; height: max(40px, var(--titlebar-inset-top, 0px)); padding-inline-start: var(--titlebar-inset-left, 0px); margin-inline-end: -4px; }
+.ws-navbtns { display: flex; align-items: center; gap: 2px; }
+.ws-navbtn { width: 28px; height: 28px; padding: 0; border-radius: var(--ox-radius); display: grid; place-items: center; color: var(--ox-ink-quiet); }
+/* Sidebar hidden: the same buttons sit just after the traffic lights, in their band, and the chat title moves over. */
+.ws-header .ws-navbtns { position: absolute; top: 0; left: max(16px, var(--titlebar-inset-left, 0px)); height: max(40px, var(--titlebar-inset-top, 0px)); animation: rise-fade .2s .12s both; }
+.ws[data-nav="closed"] .ws-header { padding-left: calc(max(16px, var(--titlebar-inset-left, 0px)) + 104px); }
+.ws[data-nav="closed"] .cm-rename { left: calc(max(16px, var(--titlebar-inset-left, 0px)) + 94px); }
 
-.ws-actions { position: relative; display: flex; gap: 8px; }
-.ws-new { flex: 1; height: var(--ox-row); padding: 0 12px; border-radius: var(--ox-radius); display: flex; align-items: center; gap: 8px; font-size: var(--ox-text); }
-.ws-new svg { flex-shrink: 0; }
-.ws-new kbd { margin-inline-start: auto; font: inherit; font-size: 12px; color: var(--ox-ink-faint); }
-.ws-round { width: var(--ox-row); height: var(--ox-row); padding: 0; border-radius: var(--ox-radius); display: grid; place-items: center; flex-shrink: 0; }
+.ws-agent { display: flex; align-items: center; gap: 8px; flex-shrink: 0; height: var(--ox-row); padding: 0 8px; border-radius: var(--ox-radius); background: transparent; color: var(--ox-ink); text-align: start; font-size: var(--ox-text); }
+.ws-agent-orb { width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; background: var(--ox-sphere); box-shadow: inset 0 .5px 0 #ffffff66, inset 0 -2px 4px #00000066; }
+.ws-agent-name { flex-shrink: 0; max-width: 55%; font-weight: 500; }
+.ws-agent-status { margin-inline-start: auto; min-width: 0; font-size: var(--ox-text-sm); color: var(--ox-ink-muted); }
 
-.ws-chats { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; overflow: auto; overscroll-behavior: contain; }
-.ws-group { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.ws-group-label { margin: 0 0 4px; padding-inline-start: 12px; font-size: 12.5px; font-weight: 500; letter-spacing: 0.01em; color: var(--ox-ink-faint); }
-.ws-chat { width: 100%; display: flex; align-items: center; gap: 10px; height: var(--ox-row); padding: 0 12px; border-radius: var(--ox-radius); background: transparent; color: var(--ox-ink-quiet); text-align: start; font-size: var(--ox-text); }
-.ws-chat[aria-current="page"] { background: var(--ox-selected); color: #fff; }
+.ws-chats { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; overscroll-behavior: contain; }
+.ws-list { display: flex; flex-direction: column; gap: 16px; }
+.ws-group { display: flex; flex-direction: column; gap: 2px; }
+.ws-group-label { margin: 0 0 4px; padding-inline-start: 8px; font-size: var(--ox-text-sm); font-weight: 500; letter-spacing: 0.01em; color: var(--ox-ink-faint); }
+.ws-chat { box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; flex-shrink: 0; height: var(--ox-row); padding: 0 8px; border-radius: var(--ox-radius); background: transparent; color: var(--ox-ink-quiet); text-align: start; font-size: var(--ox-text); }
+.ws-chat:focus-visible { outline-offset: -2px; } /* the list scrolls: an outer ring would be clipped */
+.ws-chat[aria-selected="true"] { background: var(--ox-selected); color: #fff; }
 .ws-chat-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ws-chat-edit { flex: 1; min-width: 0; height: 24px; margin-inline-start: -4px; padding: 0 4px; border: 0; border-radius: 4px; background: #00000066; box-shadow: 0 0 0 2px var(--ox-focus); color: #fff; font: inherit; outline: 0; -webkit-user-select: text; user-select: text; }
 .ws-chat-needs { flex-shrink: 0; font-size: 12px; color: var(--ox-needs); }
-.ws-empty-note { padding: 4px 12px; }
+.ws-empty-note { padding: 4px 8px; }
 .ws-empty-note p { margin: 0; font-size: 12.5px; color: var(--ox-ink-muted); }
 .ws-empty-note p:first-child { font-size: 13.5px; font-weight: 500; color: var(--ox-ink); }
 
@@ -262,9 +265,9 @@ a.ws-item, button.ws-item { width: 100%; border-radius: 14px; background: transp
 @keyframes cm-in { from { opacity: 0; transform: scale(.97); } }
 .cm-menu[data-closing="true"] { animation: cm-out .15s var(--ease) both; }
 @keyframes cm-out { to { opacity: 0; transform: scale(.99); } }
-.cm-hl { position: absolute; left: 6px; right: 6px; top: 6px; height: 38px; border-radius: var(--ox-radius); background: #ffffff0f; transition: transform .2s var(--ease), background-color .2s ease; pointer-events: none; }
+.cm-hl { position: absolute; left: 6px; right: 6px; top: 6px; height: var(--ox-row); border-radius: var(--ox-radius); background: #ffffff0f; transition: transform .2s var(--ease), background-color .2s ease; pointer-events: none; }
 .cm-hl[data-danger="true"] { background: #f0b8b314; }
-.cm-item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 10px; border-radius: var(--ox-radius); background: transparent !important; text-align: start; color: var(--ox-ink); }
+.cm-item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: var(--ox-row); padding: 0 10px; border-radius: var(--ox-radius); background: transparent !important; text-align: start; color: var(--ox-ink); }
 .cm-item svg { color: var(--ox-ink-quiet); }
 .cm-item[data-danger] { color: var(--ox-danger); }
 .cm-item[data-danger] svg { color: var(--ox-danger); }
@@ -281,14 +284,7 @@ a.ws-item, button.ws-item { width: 100%; border-radius: 14px; background: transp
 .ov-btn:disabled { opacity: .45; }
 .cm-input:focus { box-shadow: inset 0 0 0 .5px #ffffff40, 0 0 0 4px #ffffff08; }
 .cm-dlg-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-.cm-hold { position: relative; overflow: hidden; height: var(--ox-row); padding: 0 12px; border-radius: var(--ox-radius); background: #f0b8b31a !important; box-shadow: inset 0 0 0 .5px #f0b8b34d; color: #f6dcd9; font-weight: 600; user-select: none; -webkit-user-select: none; touch-action: none; }
-.cm-hold > i { position: absolute; inset: 0; background: var(--ox-danger); transform: scaleX(0); transform-origin: left; transition: transform .25s var(--ease); }
-.cm-hold[data-holding="true"] > i { transform: scaleX(1); transition: transform .9s linear; }
-.cm-hold > span { position: relative; display: inline-grid; }
-.cm-hold > span > * { grid-area: 1 / 1; transition: opacity .15s ease, translate .2s ease; }
-.cm-hold[data-armed="true"] > span > :first-child, .cm-hold[data-armed="false"] > span > :last-child { opacity: 0; translate: 0 -4px; }
-.cm-hold[data-holding="true"] { color: #1a0d0c; }
-.cm-hint { font-size: 12.5px; color: var(--ox-ink-faint); }
+.cm-delete { background: var(--ox-danger) !important; box-shadow: none; color: #1a0d0c; font-weight: 600; }
 
 .sp { position: absolute; left: 50%; top: 13vh; width: 640px; max-width: calc(100% - 32px); translate: -50% 0; border-radius: 20px; overflow: hidden; transform-origin: top center; animation: sp-in .25s var(--ease) both; }
 @keyframes sp-in { from { opacity: 0; transform: scale(.97) translateY(-6px); } }
@@ -318,11 +314,7 @@ a.ws-item, button.ws-item { width: 100%; border-radius: 14px; background: transp
 .sp-foot { display: flex; gap: 16px; height: 40px; align-items: center; padding: 0 18px; box-shadow: inset 0 .5px 0 #ffffff12; font-size: 12px; color: var(--ox-ink-faint); }
 
 /* ---------- Narrow windows: chat fills, chats and activity open as drawers ---------- */
-.ws-bar, .ws-close, .ws-scrim, .ws-expand { display: none; }
-.ws[data-nav="closed"] .ws-expand { display: grid; animation: rise-fade .2s .12s both; }
-/* With the sidebar collapsed the chat header starts under the traffic lights. */
-.ws[data-nav="closed"] .ws-header { padding-left: max(28px, var(--titlebar-inset-left, 0px)); }
-.ws[data-nav="closed"] .cm-rename { left: max(18px, var(--titlebar-inset-left, 0px)); }
+.ws-bar, .ws-close, .ws-scrim { display: none; }
 /* Collapse: the pane keeps its width and slides out along the edge it lives on; the chat widens into the space.
    A transition (not keyframes) so a second click mid-slide reverses from where it is. */
 @media (min-width: 861px) {
@@ -353,7 +345,6 @@ a.ws-item, button.ws-item { width: 100%; border-radius: 14px; background: transp
   .ws-nav { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; width: min(86vw, 340px); flex: none; background: #0b0b0d; overflow-y: auto; visibility: hidden; translate: -100% 0; box-shadow: .5px 0 0 #ffffff17, 30px 0 80px #000; transition: translate .3s var(--ease), visibility 0s linear .3s; }
   .ws[data-drawer="chats"] .ws-nav { translate: 0 0; visibility: visible; transition: translate .3s var(--ease); }
   .ws-nav .ws-close { display: grid; position: absolute; top: 12px; right: 12px; z-index: 1; width: 36px; height: 36px; padding: 0; border-radius: 9999px; place-items: center; }
-  .ws-brand .ws-icon-btn, .ws-expand { display: none !important; }
   .banner { aspect-ratio: auto; min-height: 230px; }
   .banner > div { max-width: 100%; padding: 22px; }
   .cm-menu { top: 52px; right: 8px; }
@@ -369,7 +360,6 @@ a.ws-item, button.ws-item { width: 100%; border-radius: 14px; background: transp
   .c-steps, .c-sw > *, .c-ok { transition: opacity .2s ease; }
   .ov *, .ov-toast { animation-duration: .01s !important; transition-duration: .01s !important; }
   .ov-drain { animation-duration: 5s !important; }
-  .cm-hold[data-holding="true"] > i { transition: transform .9s linear !important; }
   .ws-nav, .ws-aside { transition: visibility 0s !important; }
   .seg-pill, .sp-slab, .sp-hl, .cm-hl, .switch > span { transition: none; }
 }

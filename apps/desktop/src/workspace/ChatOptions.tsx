@@ -1,4 +1,4 @@
-// Chat options (ChatOptions.dc.html): menu, inline rename, hold-to-delete dialog.
+// Chat options (ChatOptions.dc.html): menu, rename bar, delete sheet.
 import { useEffect, useRef, useState } from "react";
 import { ArchiveIcon, PencilIcon, TrashIcon } from "./icons";
 import { MOD } from "../lib/commands";
@@ -32,7 +32,7 @@ export function ChatMenu({ title, onPick, onClose }: { title: string; onPick: (k
     <div className="ov" onKeyDown={onKey}>
       <div style={{ position: "absolute", inset: 0 }} onClick={() => close()} />
       <div ref={ref} className="cm-menu ov-glass" role="menu" aria-label={`Chat options for ${title}`} data-closing={closing}>
-        <i className="cm-hl" aria-hidden="true" data-danger={hi === 2} style={{ transform: `translateY(${hi * 38 + (hi === 2 ? 13 : 0)}px)` }} />
+        <i className="cm-hl" aria-hidden="true" data-danger={hi === 2} style={{ transform: `translateY(calc(${hi} * var(--ox-row) + ${hi === 2 ? 13 : 0}px))` }} />
         {item("rename", 0, <PencilIcon />, "Rename", "R")}
         {item("archive", 1, <ArchiveIcon />, "Archive", "E")}
         <div className="cm-sep" role="separator" />
@@ -66,7 +66,7 @@ export function AccountMenu({ onSignOut, onSettings, onClose }: { onSignOut: () 
       <div style={{ position: "absolute", inset: 0 }} onClick={() => close()} />
       <div className="cm-menu ov-glass" role="menu" aria-label="Account" data-closing={closing}
         style={{ top: "auto", right: "auto", bottom: 72, left: 16, transformOrigin: "bottom left" }}>
-        <i className="cm-hl" aria-hidden="true" style={{ transform: `translateY(${hi * 38}px)` }} />
+        <i className="cm-hl" aria-hidden="true" style={{ transform: `translateY(calc(${hi} * var(--ox-row)))` }} />
         <button ref={ref} type="button" role="menuitem" className="cm-item" onClick={() => close(onSettings)}
           onFocus={() => setHi(0)} onMouseMove={() => hi !== 0 && setHi(0)}>Settings…<kbd aria-hidden="true">{MOD},</kbd></button>
         <button type="button" role="menuitem" className="cm-item" onClick={() => close(onSignOut)}
@@ -96,36 +96,14 @@ export function RenameBar({ title, onSave, onCancel }: { title: string; onSave: 
   );
 }
 
-/** Hold for 900ms to delete; a plain press (keyboard, screen reader) arms it and a second press within 3s deletes. */
-export function DeleteDialog({ title, remembers, onDelete, onCancel }: { title: string; remembers: boolean; onDelete: () => void; onCancel: () => void }) {
-  const [holding, setHolding] = useState(false);
-  const [armed, setArmed] = useState(false);
-  const t = useRef({ hold: 0, arm: 0, pressAt: 0, kbAt: 0, held: false });
+/** The standard sheet before a delete: Cancel (focused, and Escape) or Delete. */
+export function DeleteDialog({ title, onDelete, onCancel }: { title: string; onDelete: () => void; onCancel: () => void }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    cancelRef.current?.focus();
-    const r = t.current;
-    return () => { clearTimeout(r.hold); clearTimeout(r.arm); };
-  }, []);
-  const start = () => {
-    if (holding) return;
-    setHolding(true);
-    t.current.held = false;
-    t.current.pressAt = Date.now();
-    t.current.hold = window.setTimeout(() => { t.current.held = true; onDelete(); }, 900);
-  };
-  const end = () => { clearTimeout(t.current.hold); setHolding(false); };
-  const press = () => {
-    if (armed) { clearTimeout(t.current.arm); return onDelete(); }
-    setArmed(true);
-    clearTimeout(t.current.arm);
-    t.current.arm = window.setTimeout(() => setArmed(false), 3000);
-  };
-  const short = () => Date.now() - t.current.pressAt < 400;
+  useEffect(() => { cancelRef.current?.focus(); }, []);
   return (
     <div className="ov" onKeyDown={(e) => {
       if (e.key === "Escape") { e.preventDefault(); onCancel(); }
-      if (e.key === "Tab") { // keep focus inside the dialog
+      if (e.key === "Tab") { // keep focus inside the sheet
         const els = [...e.currentTarget.querySelectorAll<HTMLElement>("button")];
         const i = els.indexOf(document.activeElement as HTMLElement);
         e.preventDefault();
@@ -135,23 +113,10 @@ export function DeleteDialog({ title, remembers, onDelete, onCancel }: { title: 
       <div className="ov-scrim" onClick={onCancel} />
       <div className="cm-dlg ov-glass" role="alertdialog" aria-modal="true" aria-labelledby="cm-dt" aria-describedby="cm-dd">
         <h2 id="cm-dt">Delete “{title}”?</h2>
-        <p id="cm-dd">The chat and its history go for good.{remembers && " Anything Atlas remembered from it stays in Memory."}</p>
+        <p id="cm-dd">This can’t be undone.</p>
         <div className="cm-dlg-row">
-          <span className="cm-hint" aria-live="polite">{holding ? "Keep holding" : armed ? "Press again to confirm" : "Hold, or press twice"}</span>
           <button ref={cancelRef} type="button" className="ov-btn ov-quiet" onClick={onCancel} style={{ marginLeft: "auto" }}>Cancel</button>
-          <button type="button" className="cm-hold" data-holding={holding} data-armed={armed}
-            aria-label={armed ? "Press again to delete the chat" : "Hold to delete the chat"}
-            onPointerDown={(e) => { e.preventDefault(); start(); }} onPointerUp={end} onPointerLeave={end}
-            onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); t.current.kbAt = Date.now(); start(); } }}
-            onKeyUp={(e) => { if (e.key === "Enter" || e.key === " ") { const s = short(); end(); if (s && !t.current.held) press(); } }}
-            onClick={(e) => {
-              // A click with no pointer behind it (a screen reader) arms the second press.
-              if (e.detail === 0) { if (Date.now() - t.current.kbAt < 1000) return; return press(); }
-              if (short() && !t.current.held) press();
-            }}>
-            <i aria-hidden="true" />
-            <span aria-hidden="true"><span>Hold to delete</span><span>Press again to delete</span></span>
-          </button>
+          <button type="button" className="ov-btn cm-delete" onClick={onDelete}>Delete</button>
         </div>
       </div>
     </div>
