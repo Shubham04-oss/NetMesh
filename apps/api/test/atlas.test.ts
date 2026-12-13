@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey } from "jose";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import app from "../src/index";
 import { atlas, chunkMapper } from "../src/atlas";
 
@@ -66,6 +66,14 @@ describe("atlas", () => {
   });
 
   it("rate-limits each user on their own", async () => {
+    // The local limiter's 60-second windows follow the wall clock, so a run that crosses a minute boundary
+    // starts a fresh window and the 11th request passes. Count per key here instead, like the real limit of 10.
+    const used = new Map<string, number>();
+    const limiter = vi.spyOn(env.ATLAS_RATE_LIMITER, "limit").mockImplementation(async ({ key }) => {
+      used.set(key, (used.get(key) ?? 0) + 1);
+      return { success: used.get(key)! <= 10 };
+    });
+    onTestFinished(() => limiter.mockRestore());
     const stream = reply();
     stream.mockClear();
     for (let i = 0; i < 10; i++) expect((await chat(hi, true, "rate_a")).status).toBe(200);
