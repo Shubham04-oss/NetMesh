@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300..800&amp;display=swap" rel="stylesheet">
+<style>
+.ov{position:absolute;inset:0;z-index:20;font-family:'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;color:#ededed;font-size:14px;line-height:1.45;--ease:cubic-bezier(.22,1,.36,1)}.ov *{box-sizing:border-box}.ov button{font:inherit;color:inherit;cursor:pointer;border:1px solid transparent;-webkit-tap-highlight-color:transparent;transition:scale .16s cubic-bezier(.2,.8,.2,1),background-color .15s ease-out,color .15s ease-out}.ov button:active{scale:.97}.ov :focus-visible{outline:2px solid #ffffffb3;outline-offset:2px}.ov-scrim{position:absolute;inset:0;background:#000000a6;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:ov-fade .25s ease-out both}@keyframes ov-fade{from{opacity:0}}.ov-glass{background:#141416f2;-webkit-backdrop-filter:blur(24px) saturate(140%);backdrop-filter:blur(24px) saturate(140%);box-shadow:inset 0 0 0 .5px #ffffff17,0 0 0 1px #00000066,0 40px 120px -30px #000}
+.ov-btn{height:38px;padding:0 14px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:13.5px;font-weight:500;background:#ffffff0a;box-shadow:inset 0 0 0 .5px #ffffff1c;white-space:nowrap}.ov-quiet{background:transparent;box-shadow:none;color:#a1a1a6}.ov-text{height:auto;padding:4px 6px;margin:-4px -6px;border-radius:8px;background:transparent;box-shadow:none;color:#fff;font-weight:600}.ov-toast{position:absolute;left:50%;bottom:24px;z-index:30;min-width:280px;max-width:calc(100% - 32px);overflow:hidden;display:flex;align-items:center;gap:16px;padding:12px 14px 12px 16px;border-radius:14px;background:#1c1c1fe6;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:inset 0 0 0 .5px #ffffff17,0 12px 40px -12px #000;font-family:'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;color:#ededed;font-size:13.5px;translate:-50% 0;animation:ov-toast .35s cubic-bezier(.22,1,.36,1) both}@keyframes ov-toast{from{opacity:0;transform:translateY(16px) scale(.97);filter:blur(2px)}}.ov-drain{position:absolute;left:0;right:0;bottom:0;height:2px;background:#ffffff59;transform-origin:left;animation:ov-drain 5s linear both}@keyframes ov-drain{to{transform:scaleX(0)}}
+.ov-reopen{position:absolute;left:24px;bottom:24px;z-index:15;height:38px;padding:0 14px;border-radius:12px;border:1px solid transparent;background:#1c1c1fe6;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:inset 0 0 0 .5px #ffffff1c;color:#ededed;font:500 13px 'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;gap:10px}.ov-kbd{height:20px;min-width:20px;padding:0 6px;border-radius:6px;display:inline-grid;place-items:center;font-size:11.5px;color:#8a8a8f;box-shadow:inset 0 0 0 .5px #ffffff26}@media (hover:hover){.ov-btn:hover{background:#ffffff12}.ov-quiet:hover,.ov-text:hover{background:#ffffff0a;color:#fff}}@media (prefers-reduced-motion:reduce){.ov *,.ov-toast{animation-duration:.01s!important;transition-duration:.01s!important}.ov-drain{animation-duration:5s!important}}.sp{position:absolute;left:50%;top:13vh;width:640px;max-width:calc(100% - 32px);translate:-50% 0;border-radius:20px;overflow:hidden;transform-origin:top center;animation:sp-in .25s var(--ease) both}@keyframes sp-in{from{opacity:0;transform:scale(.97) translateY(-6px)}}
+.sp-in{display:flex;align-items:center;gap:12px;height:58px;padding:0 12px 0 18px;color:#8a8a8f}.sp-in input{flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:#ededed;font:inherit;font-size:16px}.sp-in input::placeholder{color:#7d7d84}.sp-clear{width:30px;height:30px;padding:0;border-radius:9px;display:grid;place-items:center;background:transparent;color:#8a8a8f;opacity:0;scale:.6;transition:opacity .15s ease-out,scale .25s var(--ease)!important}.sp-clear[data-on="true"]{opacity:1;scale:1}.sp-seg{position:relative;display:grid;grid-template-columns:repeat(3,76px);margin:0 14px 10px;padding:3px;width:max-content;border-radius:11px;background:#ffffff0a;box-shadow:inset 0 0 0 .5px #ffffff12}.sp-seg button{position:relative;z-index:1;height:28px;padding:0;border-radius:8px;background:transparent;color:#8a8a8f;font-size:12.5px;font-weight:500;transition:color .25s var(--ease)}.sp-seg button[aria-selected="true"]{color:#fff}
+.sp-slab{position:absolute;left:3px;top:3px;width:76px;height:28px;border-radius:8px;background:#ffffff14;box-shadow:inset 0 .5px 0 #ffffff1f;transform:translateX(var(--sx));transition:transform .25s var(--ease)}.sp-list{position:relative;height:min(380px,48vh);overflow-y:auto;padding:4px 6px 6px;box-shadow:inset 0 .5px 0 #ffffff12}.sp-hl{position:absolute;left:6px;right:6px;top:0;height:52px;border-radius:12px;background:#ffffff0f;box-shadow:inset 0 .5px 0 #ffffff14;transform:translateY(var(--hy));transition:transform .2s var(--ease),opacity .15s ease-out;pointer-events:none}.sp-h{height:32px;display:flex;align-items:flex-end;padding:0 12px 6px;font-size:12px;font-weight:500;color:#8a8a8f}.sp-opt{position:relative;display:flex;align-items:center;gap:12px;height:52px;padding:0 12px;border-radius:12px;cursor:pointer;animation:sp-row .25s var(--ease) both}@keyframes sp-row{from{opacity:0;filter:blur(2px)}}
+.sp-ic{width:30px;height:30px;flex-shrink:0;border-radius:9px;display:grid;place-items:center;background:#ffffff0a;color:#c7c7cc}.sp-t{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.35}.sp-t>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sp-t>span+span{font-size:12.5px;color:#8a8a8f}.sp-meta{font-size:12.5px;color:#7d7d84;font-variant-numeric:tabular-nums;flex-shrink:0}.sp-t mark{background:#ffffff1f;color:#fff;border-radius:4px;padding:0 1px}.sp-t mark:empty{display:none}.sp-in input:focus-visible{outline:none}.sp-none{height:44px;margin:0;display:flex;align-items:flex-end;padding:0 12px 6px;color:#a1a1a6;font-size:13.5px}.sp-foot{display:flex;gap:16px;height:40px;align-items:center;padding:0 18px;box-shadow:inset 0 .5px 0 #ffffff12;font-size:12px;color:#7d7d84}@media (max-width:860px){.sp{top:8px;width:calc(100% - 16px);max-width:none;border-radius:18px}.sp-foot{display:none}.sp-list{height:calc(100vh - 140px)}}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; overflow: hidden; background: #000;">
+<div aria-hidden="{{open}}"><dc-import name="Main" data="demo" hint-size="100%,900px"></dc-import></div>
+<sc-if value="{{open}}" hint-placeholder-val="{{ true }}"><div class="ov" onKeyDown="{{onKey}}"><div class="ov-scrim" onClick="{{close}}"></div>
+<div class="sp ov-glass" role="dialog" aria-modal="true" aria-label="Search chats and files">
+<div class="sp-in"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m20 20-4.2-4.2"></path></svg><input id="sp-q" type="text" role="combobox" aria-expanded="true" aria-controls="sp-list" aria-autocomplete="list" aria-activedescendant="{{activeId}}" placeholder="Search chats and files" value="{{q}}" onInput="{{onQ}}" autocomplete="off" spellcheck="false">
+<button type="button" class="sp-clear" data-on="{{hasQ}}" aria-label="Clear search" onClick="{{clear}}" tabindex="{{clearTab}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"></path></svg></button><span class="ov-kbd" aria-hidden="true">esc</span></div>
+<div class="sp-seg" role="tablist" aria-label="Search in" style="--sx: {{sx}}px;"><i class="sp-slab" aria-hidden="true"></i><button type="button" role="tab" aria-selected="{{sc_all}}" tabindex="{{st_all}}" onClick="{{go_all}}">All</button><button type="button" role="tab" aria-selected="{{sc_chats}}" tabindex="{{st_chats}}" onClick="{{go_chats}}">Chats</button><button type="button" role="tab" aria-selected="{{sc_files}}" tabindex="{{st_files}}" onClick="{{go_files}}">Files</button></div>
+<div class="sp-list" id="sp-list" role="listbox" aria-label="Results"><i class="sp-hl" aria-hidden="true" style="--hy: {{hy}}px; opacity: {{hlOp}};"></i>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="2"><div role="group" aria-label="{{g.label}}"><div class="sp-h" aria-hidden="true">{{g.label}}</div>
+<sc-for list="{{g.items}}" as="r" hint-placeholder-count="3"><div class="sp-opt" role="option" id="{{r.id}}" aria-selected="{{r.on}}" onClick="{{r.pick}}" onMouseMove="{{r.hover}}" style="animation-delay: {{r.delay}}ms;"><span class="sp-ic"><sc-if value="{{r.isChat}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg></sc-if><sc-if value="{{r.isFile}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path><path d="M14 3v5h5"></path></svg></sc-if></span><span class="sp-t"><span><span>{{r.a}}</span><mark>{{r.m}}</mark><span>{{r.b}}</span></span><span>{{r.sub}}</span></span><span class="sp-meta">{{r.meta}}</span></div></sc-for></div></sc-for>
+<sc-if value="{{none}}" hint-placeholder-val="{{ false }}"><p class="sp-none" role="status">{{noneText}}</p></sc-if>
+<sc-if value="{{askShown}}" hint-placeholder-val="{{ false }}"><div class="sp-opt" role="option" id="sp-ask" aria-selected="{{askOn}}" onClick="{{ask}}" onMouseMove="{{askHover}}"><span class="sp-ic"><span aria-hidden="true" style="width: 16px; height: 16px; flex-shrink: 0; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #ffffff 0%, #bdbdc4 45%, #2a2a2e 100%); box-shadow: 0 0 10px #bdbdc455;"></span></span><span class="sp-t"><span>Ask Atlas: “{{q}}”</span><span>Starts a new chat with this</span></span><span class="sp-meta">↵</span></div></sc-if>
+</div>
+<div class="sp-foot" aria-hidden="true"><span><span class="ov-kbd">↑</span> <span class="ov-kbd">↓</span> to move</span><span><span class="ov-kbd">↵</span> to open</span><span><span class="ov-kbd">tab</span> to switch</span></div>
+</div></div></sc-if>
+<sc-if value="{{toastShown}}" hint-placeholder-val="{{ false }}"><div class="ov-toast" role="status">{{toast}}</div></sc-if>
+<sc-if value="{{closedNow}}" hint-placeholder-val="{{ false }}"><button type="button" class="ov-reopen" onClick="{{reopen}}">Search <span class="ov-kbd">⌘K</span></button></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"query":{"editor":"text","default":""},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { open: true, q: props.query ?? '', scope: 'all', active: 0, toast: '' };
+  }
+  results() {
+    const q = this.state.q.trim().toLowerCase(), scope = this.state.scope, CH = [["Acme renewal", "Draft reply to Dana is waiting for you", "2m"], ["Q4 board update", "Outline with revenue, hiring and the roadmap", "1h"], ["Hiring plan for design", "Two senior designers, one in Lisbon", "4h"], ["Compare hosting quotes", "Hetzner is cheapest for the same specs", "Mon"], ["Notes from the Lisbon trip", "Dinner with the Acme team, follow up on the pilot", "Sun"], ["Tax documents checklist", "Still missing the Q3 invoice from Northwind", "Nov 28"]], FI = [["workspace/acme-notes.md", "Atlas\u2019s home \u00b7 edited 2m ago"], ["workspace/invoices.csv", "Atlas\u2019s home \u00b7 214 rows"], ["MEMORY.md", "What Atlas remembers \u00b7 12 notes"], ["AGENT.md", "Who Atlas is and how it works"]];
+    // Split each title around the first match so the match can be highlighted.
+    const cut = (t) => { const i = q ? t.toLowerCase().indexOf(q) : -1; return i < 0 ? { a: t, m: '', b: '' } : { a: t.slice(0, i), m: t.slice(i, i + q.length), b: t.slice(i + q.length) }; };
+    const hit = (t, sub) => !q || t.toLowerCase().includes(q) || sub.toLowerCase().includes(q);
+    const chats = scope === 'files' ? [] : CH.filter(([t, sub]) => hit(t, sub)).slice(0, q ? 6 : 5).map(([t, sub, meta]) => ({ kind: 'chat', title: t, sub, meta, ...cut(t) }));
+    const files = scope === 'chats' || (!q && scope === 'all') ? [] : FI.filter(([t, sub]) => hit(t, sub)).map(([t, sub]) => ({ kind: 'file', title: t, sub, meta: '', ...cut(t) }));
+    return { chats, files, ask: !!q };
+  }
+  open(r) { this.setState({ open: false, toast: r.kind === 'ask' ? 'New chat: “' + r.title + '”' : 'Opening ' + r.title }); clearTimeout(this.t); this.t = setTimeout(() => this.setState({ toast: '' }), 2600); }
+  renderVals() {
+    const s = this.state, R = this.results(), SC = ['all', 'chats', 'files'];
+    const flat = [...R.chats, ...R.files, ...(R.ask ? [{ kind: 'ask', title: s.q.trim() }] : [])];
+    const active = Math.min(s.active, Math.max(0, flat.length - 1));
+    // Where the highlight sits: 4px list padding, 32px per group header, 52px per row, 44px for the empty note.
+    let n = 0, y = 4; const tops = [];
+    const item = (r) => { const i = n++; tops[i] = y; y += 52; return { ...r, id: 'sp-' + i, on: i === active, isChat: r.kind === 'chat', isFile: r.kind === 'file', delay: Math.min(i, 6) * 20,
+      pick: () => this.open(r), hover: () => i !== active && this.setState({ active: i }) }; };
+    const groups = [];
+    if (R.chats.length) { y += 32; groups.push({ label: s.q.trim() ? 'Chats' : 'Recent', items: R.chats.map(item) }); }
+    if (R.files.length) { y += 32; groups.push({ label: 'Files', items: R.files.map(item) }); }
+    const none = !!s.q.trim() && !R.chats.length && !R.files.length;
+    if (none) y += 44;
+    const askIndex = n; tops[askIndex] = y;
+    const out = {};
+    SC.forEach((k, i) => Object.assign(out, { ['sc_' + k]: s.scope === k, ['st_' + k]: s.scope === k ? 0 : -1, ['go_' + k]: () => this.setState({ scope: k, active: 0 }) }));
+    return { ...out, open: s.open, q: s.q, hasQ: !!s.q, clearTab: s.q ? 0 : -1, groups, none, noneText: 'Nothing in ' + { all: 'your chats or files', chats: 'your chats', files: 'your files' }[s.scope] + ' matches “' + s.q.trim() + '”.',
+      sx: SC.indexOf(s.scope) * 76, hy: tops[active] ?? 4, hlOp: flat.length ? 1 : 0,
+      askShown: R.ask, askOn: active === askIndex, activeId: active === askIndex && R.ask ? 'sp-ask' : 'sp-' + active,
+      ask: () => this.open(flat[askIndex]), askHover: () => active !== askIndex && this.setState({ active: askIndex }),
+      onQ: (e) => this.setState({ q: e.target.value, active: 0 }), clear: () => this.setState({ q: '', active: 0 }),
+      onKey: (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); return s.q ? this.setState({ q: '', active: 0 }) : this.setState({ open: false }); }
+        if (e.key === 'Tab' && e.target.id === 'sp-q') { e.preventDefault(); const i = (SC.indexOf(s.scope) + (e.shiftKey ? 2 : 1)) % 3; return this.setState({ scope: SC[i], active: 0 }); }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!flat.length) return; const d = e.key === 'ArrowDown' ? 1 : -1; return this.setState({ active: (active + d + flat.length) % flat.length }); }
+        if (e.key === 'Enter' && flat[active]) { e.preventDefault(); this.open(flat[active]); }
+      },
+      close: () => this.setState({ open: false }), reopen: () => this.setState({ open: true, q: '', active: 0, scope: 'all' }), closedNow: !s.open, toastShown: !!s.toast, toast: s.toast };
+  }
+}
+</script>
+</body>
+</html>
