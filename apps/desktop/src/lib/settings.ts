@@ -1,6 +1,6 @@
 // Preferences that belong to this Mac (folder paths only make sense here), kept in the webview's local storage.
 // ponytail: local storage is fine for a few preferences; move to a Tauri store if they ever hold more than that.
-import type { Effort } from "@netmesh/shared";
+import type { Access, Effort } from "@netmesh/shared";
 
 export type Settings = {
   /** Folder new chats read by default. */
@@ -14,6 +14,8 @@ export type Settings = {
   avatar?: Avatar;
   /** Set once onboarding is finished on this Mac. */
   onboarded?: boolean;
+  /** What the local agent may do; read only when unset. */
+  access?: Access;
 };
 
 export const AVATARS = ["silver", "ember", "violet", "ice", "rose"] as const;
@@ -24,6 +26,8 @@ export const NAME_MAX = 24;
 export const agentNameOf = (s: Settings) => s.agentName?.trim() || "Atlas";
 /** The saved orb colour, or silver when unset or no longer offered. */
 export const avatarOf = (s: Settings): Avatar => (AVATARS.includes(s.avatar as Avatar) ? s.avatar! : "silver");
+/** The saved access, or read only when unset or damaged. */
+export const accessOf = (s: Settings): Access => (s.access === "ask" ? "ask" : "read");
 /** A typed agent name, trimmed, or the message to show when it can't be saved. */
 export const checkAgentName = (raw: string): { name: string } | { error: string } => {
   const name = raw.trim().slice(0, NAME_MAX);

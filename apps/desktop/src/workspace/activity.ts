@@ -9,18 +9,21 @@ const steps = (chats: Conversation[]): Step[] =>
   chats.flatMap((c) => c.messages.flatMap((m) => m.role !== "assistant" || !m.steps ? [] :
     m.steps.flatMap((s, i) => (s.at ? [{ ...s, status: m.stepStatus?.[i] ?? "wait", chat: c }] : []))));
 
-/** The latest run in progress: its chat, what it's doing and when it started. Null when nothing runs. */
-export function nowRun(chats: Conversation[]): { chat: string; step: string; started: number } | null {
-  let run: ReturnType<typeof nowRun> = null;
-  for (const c of chats) {
-    for (const m of c.messages) {
-      if (m.role !== "assistant" || !m.live || !m.started || !BUSY.includes(m.phase) || (run && run.started > m.started)) continue;
-      const i = m.stepStatus?.lastIndexOf("run") ?? -1;
-      const step = i >= 0 && m.steps?.[i] ? m.steps[i].runLabel : m.phase === "streaming" ? "Writing the answer" : "Thinking";
-      run = { chat: c.title, step, started: m.started };
-    }
-  }
-  return run;
+/** A live turn in this chat waits on the user's approval. */
+export const needsYou = (c: Conversation) =>
+  c.messages.some((m) => m.role === "assistant" && !!m.live && BUSY.includes(m.phase) && !!m.waiting?.length);
+
+/** The run in progress to show: one waiting on the user (`needs`) first, else the latest. Null when nothing runs. */
+type Run = { chat: string; step: string; started: number; needs?: boolean };
+export function nowRun(chats: Conversation[]): Run | null {
+  const runs = chats.flatMap((c) => c.messages.flatMap((m): Run[] => {
+    if (m.role !== "assistant" || !m.live || !m.started || !BUSY.includes(m.phase)) return [];
+    if (m.waiting?.length) return [{ chat: c.title, step: "Needs you", started: m.started, needs: true }];
+    const i = m.stepStatus?.lastIndexOf("run") ?? -1;
+    const step = i >= 0 && m.steps?.[i] ? m.steps[i].runLabel : m.phase === "streaming" ? "Writing the answer" : "Thinking";
+    return [{ chat: c.title, step, started: m.started }];
+  }));
+  return runs.sort((a, b) => Number(!!b.needs) - Number(!!a.needs) || b.started - a.started)[0] ?? null;
 }
 
 /** Finished tool calls, newest first. */

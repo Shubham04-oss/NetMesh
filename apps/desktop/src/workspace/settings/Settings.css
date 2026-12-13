@@ -73,6 +73,12 @@
 .st-orb-pick input:checked + .st-orb { box-shadow: inset 0 1px 0 #ffffff66, inset 0 -4px 8px #00000066, 0 0 0 2px var(--ox-glass), 0 0 0 3.5px var(--ox-ink-soft); }
 .st-orb-pick input:focus-visible + .st-orb { outline: 2px solid var(--ox-focus, var(--ox-accent)); outline-offset: 4px; }
 
+/* Can do: two native radios, each with a line saying what it allows. */
+.st-choice { display: flex; align-items: flex-start; gap: 8px; line-height: 1.4; }
+.st-choice input { margin: 3px 0 0; flex-shrink: 0; accent-color: var(--ox-focus, var(--ox-accent)); }
+.st-choice > span { display: flex; flex-direction: column; gap: 2px; }
+.st-choice .st-muted { font-size: var(--ox-text-sm, 12.5px); }
+
 .st-folder { justify-content: space-between; }
 .st-folder-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
 .st-folder-text .st-muted { font-size: var(--ox-text-sm, 12.5px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

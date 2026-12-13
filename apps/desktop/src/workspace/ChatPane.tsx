@@ -1,5 +1,6 @@
 // Middle pane: header, thread, composer (Main.dc.html <main> + Chat.dc.html states).
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Access } from "@netmesh/shared";
 import type { AssistantMessage, Conversation } from "./mock";
 import { suggestions } from "./mock";
 import { AssistantTurn, type TurnActions } from "./Turn";
@@ -31,9 +32,11 @@ const greeting = (h = new Date().getHours()) => (h < 5 || h >= 17 ? "Good evenin
 /** Only a message sent a moment ago rises; reopening a chat shows it still (ids are `u${Date.now()}`, see addTurn). */
 const sentJustNow = (id: string) => id.startsWith("u") && Date.now() - Number(id.slice(1)) < 1000;
 
-export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, picker, setup, hint, blocked, busy, toolsOn, actionsFor, onSend, onStop, onOptions, onTools, nav, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
+export function ChatPane({ conv, agentName, access, firstName, folder, onChangeFolder, picker, setup, hint, blocked, busy, toolsOn, actionsFor, onSend, onStop, onOptions, onTools, nav, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
   conv: Conversation | null;
   agentName: string;
+  /** What the local agent may do, for the greeting. */
+  access: Access;
   /** Signed-in user's first name; the greeting drops it when missing. */
   firstName: string | null;
   /** The folder this chat reads, or the default for a new chat. */
@@ -83,8 +86,8 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
   const mounted = useRef(false);
   useEffect(() => {
     setDraft("");
-    // Not while ↑/↓ walk the chat list.
-    if (mounted.current && !document.activeElement?.closest("[role=listbox]")) input.current?.focus();
+    // Not while ↑/↓ walk the chat list, or when the chat opened on a card waiting for the user (it took focus).
+    if (mounted.current && !document.activeElement?.closest("[role=listbox], [data-approval]")) input.current?.focus();
     mounted.current = true;
   }, [conv?.id]);
 
@@ -126,7 +129,9 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
             {setup ?? (
               <>
                 <h2>{greeting()}{firstName ? `, ${firstName}` : ""}</h2>
-                <p>{agentName} reads {folder ? folderName(folder) : "the folder you choose"} and can’t change your files.</p>
+                <p>{access === "ask"
+                  ? `${agentName} works in ${folder ? folderName(folder) : "the folder you choose"} and asks before changing anything.`
+                  : `${agentName} reads ${folder ? folderName(folder) : "the folder you choose"} and can’t change your files.`}</p>
                 <div className="ws-suggest">
                   {suggestions.map((s) => <button key={s} type="button" className="btn-quiet" onClick={() => send(s)}>{s}</button>)}
                 </div>

@@ -1,5 +1,6 @@
-import type { AssistantMessage, ReplyBlock, StepStatus } from "./mock";
+import type { Approval, AssistantMessage, ReplyBlock, StepStatus } from "./mock";
 import { Markdown } from "./Markdown";
+import { ApprovalCard } from "./Approval";
 import { COMMANDS } from "../lib/commands";
 import { CheckIcon, ChevronRight, CrossSmall, StepGlyph, TickSmall } from "./icons";
 
@@ -13,6 +14,8 @@ export type TurnActions = {
   reconnect?: () => void;
   /** New Chat from Here; missing while the chat replies, and on Atlas chats. */
   branch?: () => void;
+  /** Answers a change waiting for the user (local agent with "ask" access). */
+  approve?: (a: Approval, allow: boolean) => void;
 };
 
 /** Under a finished reply. */
@@ -93,7 +96,8 @@ export function AssistantTurn({ m, act, agentName }: { m: AssistantMessage; act:
                 const s = status[i] ?? "wait";
                 if (s === "wait") return null;
                 const label = s === "fail" ? st.failLabel ?? st.doneLabel : s === "run" ? st.runLabel : st.doneLabel;
-                const meta = s === "done" ? st.meta ?? "" : "";
+                const answer = st.approved === undefined ? "" : st.approved ? "Approved" : "Declined";
+                const meta = [s === "done" ? st.meta : "", answer].filter(Boolean).join(" · ");
                 return (
                   <div key={st.id} className="c-step rise-sm" data-s={s}>
                     <span className="c-am">
@@ -115,6 +119,10 @@ export function AssistantTurn({ m, act, agentName }: { m: AssistantMessage; act:
           </div>
         </div>
       </div>
+      {/* Only a turn still running can be answered; settled approvals show on their steps. */}
+      {m.live && BUSY.includes(ph) && m.waiting?.map((a) => (
+        <ApprovalCard key={a.toolId} a={a} agentName={agentName} onAnswer={(allow) => act.approve?.(a, allow)} />
+      ))}
       {(md || words.length > 0) && ph !== "error" && (
         // Streams word by word; aria-live announces the reply once per block as it grows.
         <div className="msg-body msg-stream" aria-live="polite" aria-busy={ph === "streaming"}>

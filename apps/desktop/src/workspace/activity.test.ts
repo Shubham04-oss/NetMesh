@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, elapsed, nowRun, readFiles, recentSteps } from "./activity";
+import { ago, elapsed, needsYou, nowRun, readFiles, recentSteps } from "./activity";
 import { applyAgentEvent } from "./agentTurn";
 import type { AssistantMessage, Conversation } from "./mock";
 
@@ -19,6 +19,18 @@ describe("activity", () => {
     const newer = chat("2", apply(turn(9), tool("t2", "b", "/w/b"), done("t2"), tool("t3", "c", "/w/c")));
     expect(nowRun([older, newer])).toEqual({ chat: "Chat 2", step: "Reading c", started: 9 });
     expect(nowRun([chat("1", apply(turn(5), { id: "x", type: "done", turns: 1, ms: 10 }))])).toBeNull();
+  });
+
+  it("says Needs you while a card waits, ahead of newer runs elsewhere", () => {
+    const ask = { id: "x", type: "approval" as const, toolId: "t1", tool: "Bash", summary: "Run a command", target: "ls" };
+    const waits = chat("1", apply(turn(5), { ...tool("t1", "a"), label: "Running ls" }, ask));
+    const newer = chat("2", apply(turn(9), tool("t2", "b")));
+    expect(needsYou(waits)).toBe(true);
+    expect(needsYou(newer)).toBe(false);
+    expect(nowRun([newer, waits])).toEqual({ chat: "Chat 1", step: "Needs you", started: 5, needs: true });
+    // Answered, or its turn over: nobody waits.
+    expect(needsYou(chat("1", apply(waits.messages[0] as AssistantMessage, { id: "x", type: "approval_done", toolId: "t1", allowed: true })))).toBe(false);
+    expect(needsYou(chat("1", { ...(waits.messages[0] as AssistantMessage), phase: "stopped" }))).toBe(false);
   });
 
   it("lists finished tool calls newest first, with failures marked", async () => {

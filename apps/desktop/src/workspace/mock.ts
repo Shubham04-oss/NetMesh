@@ -1,6 +1,6 @@
 // Static mock data for the workspace, shaped like the real data will be.
 // ponytail: everything here is fixture data; replace with API/agent data once those exist.
-import type { Effort } from "@netmesh/shared";
+import type { AgentEvent, Effort } from "@netmesh/shared";
 
 export type AgentKind = "cloud" | "local";
 export type Agent = { id: string; name: string; kind: AgentKind; status: string };
@@ -18,7 +18,11 @@ export type ToolStep = {
   /** File or folder the step looks at (absolute), and when it started; set on real agent turns. */
   path?: string;
   at?: number;
+  /** A change the user was asked about: true once approved, false once declined. */
+  approved?: boolean;
 };
+/** A change waiting for the user's approval; `id` is the ask it belongs to. */
+export type Approval = Omit<Extract<AgentEvent, { type: "approval" }>, "type">;
 
 export type ReplyBlock = { text: string; bullet?: boolean };
 
@@ -59,6 +63,8 @@ export type AssistantMessage = {
   suggestions?: string[];
   /** Local agent only: the reply's saved id, where New Chat from Here branches from. */
   messageId?: string;
+  /** Local agent with "ask" access: changes waiting for the user, oldest first. */
+  waiting?: Approval[];
 };
 export type Message = UserMessage | AssistantMessage;
 

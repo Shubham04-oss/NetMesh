@@ -62,13 +62,14 @@ Wave 1, still being built by other agents: chat history (ORY-339), Markdown repl
 | Avatar | radio group of 5 orbs, 28px each: Silver, Ember, Violet, Ice, Rose (the design's colours) | `settings.avatar` (new; default `silver`) | `settings.avatar`; the sidebar orb and the Ask row in ⌘K use it |
 | Folder | folder name plus a muted, middle-truncated path; **Change…** opens the folder picker | `settings.folder` | `settings.folder` |
 | Model | the composer's `ModelPicker`, set to the default for new chats | `status.models`, `settings.model`, `settings.effort` | `settings.model`, `settings.effort` |
-| Can do | static text | `AGENT_TOOLS` | — |
+| Can do | two radios: **Read only** (default) and **Ask before changes** (ORY-341), each with a muted line; applies from the next message | `settings.access` (default `read`) | `settings.access` |
 
 Copy:
 - Name error, shown when the field is left empty: "Enter a name for your agent." The field goes back to the last saved name.
 - Folder empty: "No folder yet" with a **Choose…** button.
 - Model, when Claude Code isn't ready: "Available once Claude Code is set up", with the picker disabled.
-- Can do: "Reads files in the folder you choose. It can’t change them, run commands or go online."
+- Can do, Read only: "Reads files in the folder you choose. It can’t change them, run commands or go online."
+- Can do, Ask before changes: "Also edits files and runs commands in the folder, each once you approve it. Commands can’t go online."
 - Save feedback: a muted "Saved" beside the label for 1.5s. No toast.
 
 ### Claude tab (ORY-353)

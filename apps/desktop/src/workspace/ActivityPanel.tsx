@@ -1,17 +1,24 @@
 // Right pane: activity, tools and files (Main.dc.html <aside>).
 import { useEffect, useState } from "react";
+import type { Access } from "@netmesh/shared";
 import { ago, elapsed, type nowRun, type readFiles, type recentSteps } from "./activity";
 import { CloseIcon, RowIcon } from "./icons";
 
 export type PanelTab = "activity" | "tools" | "files";
 const TABS: [PanelTab, string][] = [["activity", "Activity"], ["tools", "Tools"], ["files", "Files"]];
 
-/** The local agent's tools: AGENT_TOOLS in packages/local-agents. Fixed, so no toggles. */
-export const AGENT_TOOLS = [
+/** The local agent's tools: AGENT_TOOLS in packages/local-agents, plus CHANGE_TOOLS with "ask" access. Fixed, so no toggles. */
+const READ_TOOLS = [
   { id: "Read", name: "Read files", note: "Opens files in your folder", icon: "file" },
   { id: "Glob", name: "Find files", note: "Finds files by name", icon: "search" },
   { id: "Grep", name: "Search inside files", note: "Finds text in your files", icon: "search" },
 ] as const;
+const CHANGE_TOOLS = [
+  { id: "Edit", name: "Edit files", note: "Changes files in your folder once you approve", icon: "file" },
+  { id: "Write", name: "Create files", note: "Writes files in your folder once you approve", icon: "file" },
+  { id: "Bash", name: "Run commands", note: "Runs in a sandbox once you approve", icon: "term" },
+] as const;
+export const toolsFor = (access: Access) => (access === "ask" ? [...READ_TOOLS, ...CHANGE_TOOLS] : READ_TOOLS);
 
 // Paths differ at the end, so truncate in the middle and keep the full path in the title.
 const mid = (p: string) => (p.length > 30 ? p.slice(0, 15) + "…" + p.slice(-13) : p);
@@ -26,10 +33,11 @@ function useNow(ms: number) {
   return now;
 }
 
-export function ActivityPanel({ tab, onTab, agentName, run, recent, files, onOpenFile, onClose }: {
+export function ActivityPanel({ tab, onTab, agentName, access, run, recent, files, onOpenFile, onClose }: {
   tab: PanelTab;
   onTab: (t: PanelTab) => void;
   agentName: string;
+  access: Access;
   run: ReturnType<typeof nowRun>;
   recent: ReturnType<typeof recentSteps>;
   files: ReturnType<typeof readFiles>;
@@ -68,7 +76,9 @@ export function ActivityPanel({ tab, onTab, agentName, run, recent, files, onOpe
             {run && (
               <section aria-label="Now" className="card ws-now">
                 <div className="ws-now-head"><b className="trunc">{run.chat}</b><span>{elapsed(now - run.started)}</span></div>
-                <p className="ws-now-step"><span className="shimmer" data-text={run.step}>{run.step}</span></p>
+                <p className="ws-now-step">
+                  {run.needs ? <span style={{ color: "var(--ox-needs)" }}>{run.step}</span> : <span className="shimmer" data-text={run.step}>{run.step}</span>}
+                </p>
               </section>
             )}
 
@@ -90,13 +100,15 @@ export function ActivityPanel({ tab, onTab, agentName, run, recent, files, onOpe
         {tab === "tools" && (
           <section aria-label="Tools" className="ws-panel ws-sec">
             <h2>Built in</h2>
-            {AGENT_TOOLS.map((t) => (
+            {toolsFor(access).map((t) => (
               <div key={t.id} className="ws-item tall">
                 <span aria-hidden="true" className="ws-item-icon"><RowIcon name={t.icon} /></span>
                 <span className="ws-item-text"><span>{t.name}</span><span>{t.note}</span></span>
               </div>
             ))}
-            <p className="ws-note">{agentName} only reads. It can’t change, move or delete your files.</p>
+            <p className="ws-note">{access === "ask"
+              ? `${agentName} asks before each change or command. Commands can only change files in your folder and can’t go online.`
+              : `${agentName} only reads. It can’t change, move or delete your files.`}</p>
           </section>
         )}
 

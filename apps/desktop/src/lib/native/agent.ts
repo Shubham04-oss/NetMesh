@@ -3,7 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Command, type Child } from "@tauri-apps/plugin-shell";
-import type { AgentEvent, AgentRequest, Effort, HistoryTurn, SessionSummary } from "@netmesh/shared";
+import type { Access, AgentEvent, AgentRequest, Effort, HistoryTurn, SessionSummary } from "@netmesh/shared";
 
 /** Local agents run only inside the desktop app. */
 export const localAgentsAvailable = isTauri;
@@ -47,7 +47,7 @@ export const clearApiKey = () => invoke<void>("clear_secret", API_KEY);
  * Ask the local agent about `cwd`. Events stream to `onEvent` until "error" or the returned cancel function runs; "context" and
  * "suggestions" arrive after "done", so a finished ask keeps listening until the chat's next turn cancels it.
  */
-export function askLocalAgent(prompt: string, cwd: string, opts: { sessionId?: string; model?: string; effort?: Effort; fork?: { sessionId: string; at: string } }, onEvent: (e: AgentEvent) => void): () => void {
+export function askLocalAgent(prompt: string, cwd: string, opts: { sessionId?: string; model?: string; effort?: Effort; fork?: { sessionId: string; at: string }; access?: Access }, onEvent: (e: AgentEvent) => void): () => void {
   const id = crypto.randomUUID();
   let cancelled = false;
   listeners.set(id, (e) => {
@@ -63,6 +63,9 @@ export function askLocalAgent(prompt: string, cwd: string, opts: { sessionId?: s
     void send({ type: "cancel", id }).catch(() => {});
   };
 }
+
+/** The user's answer to an "approval" event; `askId` is the event's `id`. */
+export const answerApproval = (askId: string, toolId: string, allow: boolean) => send({ type: "approve", id: askId, toolId, allow });
 
 /** Is Claude Code installed and signed in, and what would an ask be billed to? Costs no usage. Rejects with the sidecar's error. */
 export function localAgentStatus(): Promise<Extract<AgentEvent, { type: "status" }>> {
