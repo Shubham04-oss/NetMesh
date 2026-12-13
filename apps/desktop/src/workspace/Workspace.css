@@ -216,6 +216,8 @@ html[data-material]:not([data-material="none"]) .ws { background: transparent; }
 .ws-now-head b { font-weight: 600; }
 .ws-now-head span { margin-inline-start: auto; color: var(--ox-ink-muted); font-size: 12.5px; }
 .ws-now pre { margin: 0; padding: 12px 14px; border-radius: 12px; background: #000000b3; box-shadow: inset 0 0 0 0.5px #ffffff0f; color: var(--ox-ink-quiet); font-family: var(--ox-mono); font-size: 11.5px; line-height: 1.65; white-space: pre-wrap; }
+.ws-now-step { margin: 0; padding: 0 6px 6px; font-size: 13px; overflow-wrap: anywhere; }
+.ws-note { margin: 6px 6px 0; font-size: 12.5px; line-height: 1.45; color: var(--ox-ink-muted); }
 .ws-progress { height: 3px; margin: 0 6px 6px; border-radius: 3px; background: #ffffff12; overflow: hidden; }
 .ws-progress > span { display: block; height: 100%; border-radius: 3px; background: var(--ox-progress); }
 .ws-needs { display: flex; flex-direction: column; gap: 12px; }

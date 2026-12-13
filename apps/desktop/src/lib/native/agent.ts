@@ -1,6 +1,7 @@
 // Bridge to the local agent sidecar (packages/local-agents, shipped as binaries/oryxa-agent).
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Command, type Child } from "@tauri-apps/plugin-shell";
 import type { AgentEvent, AgentRequest, Effort, HistoryTurn, SessionSummary } from "@netmesh/shared";
 
@@ -103,3 +104,6 @@ export async function pickFolder(): Promise<string | null> {
   const dir = await open({ directory: true, title: "Choose a folder for the agent" });
   return typeof dir === "string" ? dir : null;
 }
+
+/** Shows a file the agent read in Finder. */
+export const revealFile = (path: string) => revealItemInDir(path);

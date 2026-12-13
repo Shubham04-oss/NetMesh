@@ -151,7 +151,7 @@ test("lists, loads, renames, archives, unarchives and deletes saved chats", asyn
 
   expect(await ask(t, { type: "sessions", id: "l1" })).toMatchObject({ sessions: [{ sessionId: A, title: "What is here?", cwd: "/w" }] });
   expect(await ask(t, { type: "history", id: "h1", sessionId: A, cwd: "/w" })).toEqual({ id: "h1", type: "history", turns: [{ prompt: "What is here?", events: [
-    { id: "h1", type: "tool", toolId: "t1", label: "Reading a.md", doneLabel: "Read a.md" },
+    { id: "h1", type: "tool", toolId: "t1", label: "Reading a.md", doneLabel: "Read a.md", path: "/w/a.md" },
     { id: "h1", type: "tool_done", toolId: "t1", ok: true },
     { id: "h1", type: "text", text: "A readme." },
   ] }] });

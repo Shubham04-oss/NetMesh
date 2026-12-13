@@ -15,7 +15,7 @@ export function applyAgentEvent(m: AssistantMessage, e: AgentEvent): Partial<Ass
     case "tool":
       return {
         phase: "tools",
-        steps: [...steps, { id: e.toolId, icon: "terminal", runLabel: e.label, doneLabel: e.doneLabel }],
+        steps: [...steps, { id: e.toolId, icon: "terminal", runLabel: e.label, doneLabel: e.doneLabel, path: e.path, at: m.live ? Date.now() : undefined }], // replayed history has no start time
         stepStatus: [...status, "run"],
         raw: m.raw && m.raw + "\n", // text after a tool call starts a new paragraph
       };

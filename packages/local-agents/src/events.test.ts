@@ -5,8 +5,9 @@ import { BAD_KEY, SIGNED_OUT, eventMapper, toEvents, toHistory, toSessions, tool
 const m = (x: unknown) => x as SDKMessage;
 
 test("labels paths relative to the folder", () => {
-  expect(toolLabels("Read", { file_path: "/w/src/a.ts" }, "/w")).toEqual({ label: "Reading src/a.ts", doneLabel: "Read src/a.ts" });
-  expect(toolLabels("Grep", { pattern: "login" }, "/w").doneLabel).toBe("Searched for “login”");
+  expect(toolLabels("Read", { file_path: "/w/src/a.ts" }, "/w")).toEqual({ label: "Reading src/a.ts", doneLabel: "Read src/a.ts", path: "/w/src/a.ts" });
+  expect(toolLabels("Grep", { pattern: "login" }, "/w")).toEqual({ label: "Searching for “login”", doneLabel: "Searched for “login”" });
+  expect(toolLabels("Glob", { pattern: "*.md", path: "docs" }, "/w").path).toBe("/w/docs");
 });
 
 test("maps text, tool use, tool results and results", () => {
@@ -42,7 +43,7 @@ test("streams reply text as deltas and drops the same text from the finished mes
   const finished = m({ type: "assistant", message: { id: "msg1", content: [
     { type: "text", text: "Hello" }, { type: "tool_use", id: "t1", name: "Read", input: { file_path: "/w/a.ts" } },
   ] } });
-  expect(map(finished)).toEqual([{ id: "1", type: "tool", toolId: "t1", label: "Reading a.ts", doneLabel: "Read a.ts" }]);
+  expect(map(finished)).toEqual([{ id: "1", type: "tool", toolId: "t1", label: "Reading a.ts", doneLabel: "Read a.ts", path: "/w/a.ts" }]);
   // Claude Code's own notices are never streamed, so their text still shows.
   expect(map(m({ type: "assistant", message: { id: "msg2", content: [{ type: "text", text: "Notice" }] } })))
     .toEqual([{ id: "1", type: "text", text: "Notice" }]);
@@ -76,7 +77,7 @@ test("splits a saved transcript into prompts and the events that answered them",
     msg("assistant", [{ type: "text", text: "Still a readme." }]),
   ], "/w")).toEqual([
     { prompt: "What is here?", events: [
-      { id: "h", type: "tool", toolId: "t1", label: "Reading a.md", doneLabel: "Read a.md" },
+      { id: "h", type: "tool", toolId: "t1", label: "Reading a.md", doneLabel: "Read a.md", path: "/w/a.md" },
       { id: "h", type: "tool_done", toolId: "t1", ok: true },
       { id: "h", type: "text", text: "A readme." },
     ] },
