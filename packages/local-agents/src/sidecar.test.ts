@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRequest } from "@netmesh/shared";
+import { DECLINED } from "./confine";
 
 // Speaks just enough of Claude Code's stream-json protocol, keeps "working" until it is signalled, and logs what it gets.
 // With FAKE_DONE it instead saves a transcript, finishes the turn (then answers the context request with a suggestion) and exits once its input ends.
@@ -23,6 +24,7 @@ process.stdin.on("data", (c) => {
   for (let nl = buf.indexOf("\\n"); nl >= 0; nl = buf.indexOf("\\n")) {
     const m = JSON.parse(buf.slice(0, nl)); buf = buf.slice(nl + 1);
     const ok = (response) => out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
+    if (m.type === "control_response" && m.response.request_id === "p1") log("permission " + JSON.stringify(m.response.response ?? m.response));
     if (m.type === "control_request" && m.request.subtype === "initialize") ok({ claude_code_version: "99.0.0", commands: [], models: [] });
     if (m.type === "control_request" && m.request.subtype === "interrupt") { log("interrupt"); ok({}); tool(99); } // a late message the app must not see
     if (m.type === "control_request" && m.request.subtype === "get_context_usage") {
@@ -37,6 +39,12 @@ process.stdin.on("data", (c) => {
       out({ type: "system", subtype: "init", session_id: "${SID}", uuid: "u0" });
       if (JSON.stringify(m).includes("near my limit")) out({ type: "rate_limit_event", session_id: "${SID}", uuid: "u8",
         rate_limit_info: { status: "allowed_warning", rateLimitType: "five_hour", utilization: 0.85, resetsAt: 1797179400 } });
+      if (process.env.FAKE_ASK) { // asks permission for one tool call, as Claude Code does before a change
+        const { tool, input } = JSON.parse(process.env.FAKE_ASK.replaceAll("$CWD", process.cwd()));
+        out({ type: "assistant", session_id: "${SID}", parent_tool_use_id: null, uuid: "u1", message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: tool, input }] } });
+        out({ type: "control_request", request_id: "p1", request: { subtype: "can_use_tool", tool_name: tool, input, tool_use_id: "t1" } });
+        continue;
+      }
       if (!process.env.FAKE_DONE) { tool(1); continue; }
       const dir = process.env.CLAUDE_CONFIG_DIR + "/projects/-w";
       mkdirSync(dir, { recursive: true });
@@ -219,4 +227,63 @@ test("a branch resumes the saved chat as a new session, cut at the reply, and is
   expect(argv).toContain("--fork-session");
   expect(argv).toMatch(/--resume-session-at[ =]r7/);
   await until(() => readFileSync(join(t.config, "projects", "-w", `${SID}.jsonl`), "utf8").includes("oryxa"));
+}, 15_000);
+
+/** An ask with "ask" access whose fake Claude Code asks permission for `tool` with `input` ("$CWD" becomes the folder). */
+function askChange(tool: string, input: object) {
+  const t = start({ FAKE_ASK: JSON.stringify({ tool, input }) });
+  writeFileSync(join(t.dir, "notes.txt"), "a");
+  t.send({ type: "ask", id: "a1", prompt: "change it", cwd: t.dir, access: "ask" });
+  return { ...t, permission: () => JSON.parse(/permission (.*)/.exec(t.fakeLog())?.[1] ?? "null") };
+}
+
+test("ask access: a change waits for the user, and runs once approved", async () => {
+  const t = askChange("Edit", { file_path: "$CWD/notes.txt", old_string: "a", new_string: "b" });
+  await until(() => t.events.some((e) => e.type === "approval"));
+  expect(t.events.find((e) => e.type === "approval"))
+    .toEqual({ id: "a1", type: "approval", toolId: "t1", tool: "Edit", summary: "Edit a file", target: "notes.txt", preview: "- a\n+ b" });
+  await Bun.sleep(200);
+  expect(t.permission()).toBeNull(); // nothing is answered until the user is
+
+  t.send({ type: "approve", id: "a1", toolId: "t1", allow: true });
+  await until(() => !!t.permission());
+  expect(t.permission()).toMatchObject({ behavior: "allow" });
+  expect(t.events.at(-1)).toEqual({ id: "a1", type: "approval_done", toolId: "t1", allowed: true });
+  // The change tools are on, and commands run in Claude Code's sandbox: offline, unable to leave it, and never without it.
+  const argv = /argv (.*)/.exec(t.fakeLog())?.[1] ?? "";
+  expect(argv).toMatch(/--tools[ =]Read,Glob,Grep,Edit,Write,Bash /);
+  expect(JSON.parse(/--settings (\{.*\})/.exec(argv)?.[1] ?? "{}").sandbox).toEqual({
+    enabled: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: false, network: { strictAllowlist: true }, failIfUnavailable: true,
+  });
+}, 15_000);
+
+test("ask access: denying tells the agent the user declined, and the turn carries on", async () => {
+  const t = askChange("Bash", { command: "rm -rf build", description: "Delete the build folder" });
+  await until(() => t.events.some((e) => e.type === "approval"));
+  expect(t.events.find((e) => e.type === "approval"))
+    .toEqual({ id: "a1", type: "approval", toolId: "t1", tool: "Bash", summary: "Delete the build folder", target: "rm -rf build" });
+  t.send({ type: "approve", id: "a1", toolId: "t1", allow: false });
+  await until(() => !!t.permission());
+  expect(t.permission()).toMatchObject({ behavior: "deny", message: DECLINED });
+  expect(t.permission().interrupt).toBeUndefined(); // the agent goes on
+  expect(t.events.at(-1)).toEqual({ id: "a1", type: "approval_done", toolId: "t1", allowed: false });
+  expect(alive(t.fakePid())).toBe(true);
+}, 15_000);
+
+test("ask access: a change outside the folder is denied without asking", async () => {
+  const t = askChange("Write", { file_path: "$CWD/../escaped.txt", content: "x" });
+  await until(() => !!t.permission());
+  expect(t.permission()).toMatchObject({ behavior: "deny", message: expect.stringContaining("outside the folder") });
+  expect(t.events.some((e) => e.type === "approval")).toBe(false);
+}, 15_000);
+
+test("ask access: Stop while a card waits declines it, then ends the turn", async () => {
+  const t = askChange("Edit", { file_path: "$CWD/notes.txt", old_string: "a", new_string: "b" });
+  await until(() => t.events.some((e) => e.type === "approval"));
+  const pid = t.fakePid();
+  t.send({ type: "cancel", id: "a1" });
+  await until(() => !alive(pid));
+  expect(t.permission()).toMatchObject({ behavior: "deny", message: DECLINED });
+  expect(t.fakeLog().indexOf("permission")).toBeLessThan(t.fakeLog().indexOf("interrupt")); // declined first, so the saved chat says so
+  expect(t.events.map((e) => e.type)).toEqual(["session", "tool", "approval"]); // nothing after Stop
 }, 15_000);

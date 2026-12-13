@@ -31,4 +31,18 @@ describe("saved chats", () => {
     expect(q2).toMatchObject({ role: "user", text: "And now?" });
     expect(a2).toMatchObject({ phase: "done", steps: undefined, reply: [{ text: "Still a readme." }], messageId: "r2" }); // so it can be branched
   });
+
+  it("replays past approvals as settled steps, never as cards to answer", () => {
+    const [, a] = replayTurns([{ prompt: "Tidy up", events: [
+      { id: "h", type: "tool", toolId: "e1", label: "Editing a.ts", doneLabel: "Edit a.ts" },
+      { id: "h", type: "tool_done", toolId: "e1", ok: true },
+      { id: "h", type: "approval_done", toolId: "e1", allowed: true },
+      { id: "h", type: "tool", toolId: "b1", label: "Running rm -rf build", doneLabel: "Run rm -rf build" },
+      { id: "h", type: "tool_done", toolId: "b1", ok: false },
+      { id: "h", type: "approval_done", toolId: "b1", allowed: false },
+    ] }]);
+    expect(a).toMatchObject({ phase: "done", stepStatus: ["done", "fail"] });
+    expect(a.role === "assistant" && a.steps?.map((s) => s.approved)).toEqual([true, false]);
+    expect(a.role === "assistant" && a.waiting).toBeUndefined();
+  });
 });

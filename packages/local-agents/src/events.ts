@@ -1,11 +1,20 @@
+import { existsSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import type { AccountInfo, ModelInfo, SDKControlGetUsageResponse, SDKMessage, SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent, HistoryTurn, SessionSummary } from "@netmesh/shared";
+import { DECLINED, isChange } from "./confine";
 
 type Input = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+/** A command on one short line, for step labels. */
+const oneLine = (cmd: string) => { const l = cmd.trim().split("\n")[0]; return l.length > 60 || cmd.trim().includes("\n") ? `${l.slice(0, 60).trimEnd()}…` : l; };
+/** At most 40 lines and 4000 characters of a preview. */
+function clip(text: string) {
+  const short = text.split("\n").slice(0, 40).join("\n").slice(0, 4000);
+  return short.length < text.length ? `${short}\n…` : short;
+}
 
-/** Human labels for the read-only tools the workspace agent may use. */
+/** Human labels for the tools the workspace agent may use. Changes read as what was asked ("Edit a.ts"), approved or not. */
 export function toolLabels(name: string, input: Input, cwd: string): { label: string; doneLabel: string; path?: string } {
   const path = (p: unknown) => relative(cwd, str(p)) || ".";
   // Glob and Grep name a folder only when they search somewhere other than the working folder.
@@ -14,8 +23,38 @@ export function toolLabels(name: string, input: Input, cwd: string): { label: st
     case "Read": return { label: `Reading ${path(input.file_path)}`, doneLabel: `Read ${path(input.file_path)}`, path: resolve(cwd, str(input.file_path)) };
     case "Glob": return { label: `Finding files matching ${str(input.pattern)}`, doneLabel: `Found files matching ${str(input.pattern)}`, ...where };
     case "Grep": return { label: `Searching for “${str(input.pattern)}”`, doneLabel: `Searched for “${str(input.pattern)}”`, ...where };
+    case "Edit": return { label: `Editing ${path(input.file_path)}`, doneLabel: `Edit ${path(input.file_path)}` };
+    case "Write": return { label: `Writing ${path(input.file_path)}`, doneLabel: `Write ${path(input.file_path)}` };
+    case "Bash": return { label: `Running ${oneLine(str(input.command))}`, doneLabel: `Run ${oneLine(str(input.command))}` };
     default: return { label: `Using ${name}`, doneLabel: `Used ${name}` };
   }
+}
+
+/** What the approval card shows for a change: a short summary, the file (relative to `cwd`) or command, and the change when it's cheap. */
+export function describeChange(tool: string, input: Input, cwd: string): { tool: string; summary: string; target: string; preview?: string } {
+  const file = resolve(cwd, str(input.file_path));
+  const target = relative(cwd, file) || ".";
+  const lines = (v: unknown, mark: string) => str(v).split("\n").map((l) => mark + l);
+  switch (tool) {
+    case "Edit":
+      return { tool, summary: input.replace_all ? "Edit a file, every match" : "Edit a file", target,
+        preview: clip([...lines(input.old_string, "- "), ...lines(input.new_string, "+ ")].join("\n")) };
+    case "Write": {
+      const content = str(input.content);
+      return { tool, summary: existsSync(file) ? "Replace a file" : "Create a file", target, ...(content ? { preview: clip(content) } : {}) };
+    }
+    default:
+      return { tool, summary: str(input.description).trim() || "Run a command", target: str(input.command) };
+  }
+}
+
+/** A saved change's approval, from its result: true if it ran (even if it then failed), false if the user declined, undefined if it was denied without asking. */
+function approvedFrom(result: { is_error?: boolean; content?: unknown }): boolean | undefined {
+  if (!result.is_error) return true;
+  const c = result.content;
+  const text = typeof c === "string" ? c : Array.isArray(c) ? c.map((b: { text?: unknown }) => str(b?.text)).join("\n") : "";
+  if (text.includes(DECLINED)) return false;
+  return text.includes("Denied:") ? undefined : true; // automatic denials (confine.ts) never showed a card
 }
 
 export const SIGNED_OUT = "Claude Code isn’t signed in. Open Terminal, run claude and sign in, or choose Reconnect Claude to add an Anthropic API key.";
@@ -108,6 +147,7 @@ export function toSessions(infos: SDKSessionInfo[]): SessionSummary[] {
 /** A saved transcript as turns: each prompt the user typed, then the events that answered it, mapped as they were live. */
 export function toHistory(id: string, messages: SessionMessage[], cwd: string): HistoryTurn[] {
   const turns: HistoryTurn[] = [];
+  const changes = new Set<string>(); // tool calls that asked for the user's approval
   for (const m of messages) {
     const content = (m.message as { content?: unknown } | null)?.content;
     if (m.type === "user") {
@@ -123,6 +163,13 @@ export function toHistory(id: string, messages: SessionMessage[], cwd: string): 
     if (turn && m.type === "assistant" && !m.parent_tool_use_id) turn.messageId = m.uuid;
     // A saved message has the live message's type and content, which is all toEvents reads.
     turn?.events.push(...toEvents(id, m as unknown as SDKMessage, cwd));
+    // Each change the user was asked about shows as settled, never as a live card.
+    for (const b of content as { type: string; id?: string; name?: string; tool_use_id?: string; is_error?: boolean; content?: unknown }[]) {
+      if (m.type === "assistant" && b.type === "tool_use" && b.id && isChange(str(b.name))) changes.add(b.id);
+      if (m.type !== "user" || b.type !== "tool_result" || !b.tool_use_id || !changes.has(b.tool_use_id)) continue;
+      const allowed = approvedFrom(b);
+      if (allowed !== undefined) turn?.events.push({ id, type: "approval_done", toolId: b.tool_use_id, allowed });
+    }
   }
   return turns;
 }

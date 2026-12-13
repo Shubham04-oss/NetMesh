@@ -6,14 +6,19 @@
  */
 /** How hard the model thinks before answering, where the model supports it. */
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+/** What the local agent may do: only read (the default), or also edit files and run commands, each after the user approves it. */
+export type Access = "read" | "ask";
 
 export type AgentRequest =
   | {
       type: "ask"; id: string; prompt: string; cwd: string; sessionId?: string; apiKey?: string; model?: string; effort?: Effort;
       /** Start a new chat from saved chat `sessionId`, keeping its messages up to and including the reply `at` (a "done" event's `messageId`). */
       fork?: { sessionId: string; at: string };
+      access?: Access;
     }
   | { type: "cancel"; id: string }
+  /** The user's answer to ask `id`'s "approval" event for `toolId`. */
+  | { type: "approve"; id: string; toolId: string; allow: boolean }
   /** Is Claude Code installed and signed in? Answered by one "status" event; sends nothing to the model. */
   | { type: "status"; id: string; apiKey?: string }
   /** Oryxa's saved chats (Claude Code sessions tagged "oryxa"), newest first. Answered by one "sessions" event. */
@@ -37,6 +42,14 @@ export type AgentEvent =
   /** `path`: the absolute file or folder a Read, Glob or Grep call looks at, when it names one. */
   | { id: string; type: "tool"; toolId: string; label: string; doneLabel: string; path?: string }
   | { id: string; type: "tool_done"; toolId: string; ok: boolean }
+  /**
+   * "ask" access: tool call `toolId` (Edit, Write or Bash) waits for the user, who answers with an "approve" request.
+   * `target`: the file, relative to the folder, or the command. `preview`: the change, when it is cheap to show.
+   * `defaultToNo`: Claude Code asks that no single keystroke can approve this one.
+   */
+  | { id: string; type: "approval"; toolId: string; tool: string; summary: string; target: string; preview?: string; defaultToNo?: boolean }
+  /** The approval for `toolId` is settled. Saved chats replay one for each change that was asked about. */
+  | { id: string; type: "approval_done"; toolId: string; allowed: boolean }
   /** A whole block of reply text. */
   | { id: string; type: "text"; text: string }
   /** The next piece of reply text, as the model writes it. */

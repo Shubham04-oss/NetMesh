@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { SDKMessage, SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
-import { BAD_KEY, SIGNED_OUT, eventMapper, toEvents, toHistory, toSessions, toUsage, toolLabels } from "./events";
+import { BAD_KEY, SIGNED_OUT, describeChange, eventMapper, toEvents, toHistory, toSessions, toUsage, toolLabels } from "./events";
+import { DECLINED } from "./confine";
 
 const m = (x: unknown) => x as SDKMessage;
 
@@ -8,6 +9,25 @@ test("labels paths relative to the folder", () => {
   expect(toolLabels("Read", { file_path: "/w/src/a.ts" }, "/w")).toEqual({ label: "Reading src/a.ts", doneLabel: "Read src/a.ts", path: "/w/src/a.ts" });
   expect(toolLabels("Grep", { pattern: "login" }, "/w")).toEqual({ label: "Searching for “login”", doneLabel: "Searched for “login”" });
   expect(toolLabels("Glob", { pattern: "*.md", path: "docs" }, "/w").path).toBe("/w/docs");
+});
+
+test("labels changes as what was asked, approved or not", () => {
+  expect(toolLabels("Edit", { file_path: "/w/src/a.ts" }, "/w")).toEqual({ label: "Editing src/a.ts", doneLabel: "Edit src/a.ts" });
+  expect(toolLabels("Write", { file_path: "/w/new.md" }, "/w")).toEqual({ label: "Writing new.md", doneLabel: "Write new.md" });
+  expect(toolLabels("Bash", { command: "npm test" }, "/w")).toEqual({ label: "Running npm test", doneLabel: "Run npm test" });
+  expect(toolLabels("Bash", { command: "cat <<EOF > x\nhi\nEOF" }, "/w").doneLabel).toBe("Run cat <<EOF > x…");
+});
+
+test("describes a change for its approval card", () => {
+  expect(describeChange("Edit", { file_path: "/w/a.ts", old_string: "one\ntwo", new_string: "three", replace_all: true }, "/w"))
+    .toEqual({ tool: "Edit", summary: "Edit a file, every match", target: "a.ts", preview: "- one\n- two\n+ three" });
+  expect(describeChange("Write", { file_path: "/w/missing.md", content: "# Hi" }, "/w")).toEqual({ tool: "Write", summary: "Create a file", target: "missing.md", preview: "# Hi" });
+  expect(describeChange("Write", { file_path: import.meta.path, content: "" }, "/").summary).toBe("Replace a file");
+  expect(describeChange("Bash", { command: "ls -la" }, "/w")).toEqual({ tool: "Bash", summary: "Run a command", target: "ls -la" });
+  // A long change is cut, so the card stays readable.
+  const preview = describeChange("Write", { file_path: "/w/big", content: "x\n".repeat(100) }, "/w").preview!;
+  expect(preview.split("\n")).toHaveLength(41);
+  expect(preview.endsWith("…")).toBe(true);
 });
 
 test("maps text, tool use, tool results and results", () => {
@@ -86,6 +106,26 @@ test("splits a saved transcript into prompts and the events that answered them",
     ] },
     { prompt: "And now?", events: [{ id: "h", type: "text", text: "Still a readme." }] },
   ]);
+});
+
+test("a saved chat shows each change it asked about as settled, never as a live card", () => {
+  const msg = (type: "user" | "assistant", content: unknown) => ({ type, message: { role: type, content } }) as SessionMessage;
+  const use = (id: string, name: string, input: object) => msg("assistant", [{ type: "tool_use", id, name, input }]);
+  const result = (tool_use_id: string, content: unknown, is_error?: boolean) => msg("user", [{ type: "tool_result", tool_use_id, content, is_error }]);
+  const [turn] = toHistory("h", [
+    msg("user", "Tidy up"),
+    use("e1", "Edit", { file_path: "/w/a.ts" }), result("e1", "Updated a.ts"),
+    use("b1", "Bash", { command: "rm -rf build" }), result("b1", [{ type: "text", text: DECLINED }], true),
+    use("b2", "Bash", { command: "npm test" }), result("b2", "Exit code 1", true), // approved, then failed
+    use("w1", "Write", { file_path: "/etc/x" }), result("w1", "Denied: that path is outside the folder you were given.", true), // never asked
+    use("r1", "Read", { file_path: "/w/a.ts" }), result("r1", "x"),
+  ], "/w");
+  expect(turn.events.filter((e) => e.type === "approval_done")).toEqual([
+    { id: "h", type: "approval_done", toolId: "e1", allowed: true },
+    { id: "h", type: "approval_done", toolId: "b1", allowed: false },
+    { id: "h", type: "approval_done", toolId: "b2", allowed: true },
+  ]);
+  expect(turn.events.some((e) => e.type === "approval")).toBe(false);
 });
 
 test("maps rate limit events to limit events, in percent and epoch ms", () => {

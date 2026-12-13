@@ -5,8 +5,8 @@ import type { AssistantMessage, Conversation, Message } from "./mock";
 import { agents, conversations } from "./mock";
 import { NavButtons, Sidebar, displayName } from "./Sidebar";
 import { ChatPane } from "./ChatPane";
-import { ActivityPanel, AGENT_TOOLS, type PanelTab } from "./ActivityPanel";
-import { nowRun, readFiles, recentSteps } from "./activity";
+import { ActivityPanel, toolsFor, type PanelTab } from "./ActivityPanel";
+import { needsYou, nowRun, readFiles, recentSteps } from "./activity";
 import { AccountMenu, ChatMenu, DeleteDialog, RenameBar, Toast } from "./ChatOptions";
 import { SearchDialog } from "./SearchDialog";
 import { ApiKeyDialog } from "./ApiKeyDialog";
@@ -17,12 +17,12 @@ import { ClaudeTab } from "./settings/ClaudeTab";
 import { LimitHint } from "./LimitHint";
 import { limitHint, type Limit } from "../lib/usage";
 import { BUSY, type TurnActions } from "./Turn";
-import { applyAgentEvent } from "./agentTurn";
-import { archiveChat, askLocalAgent, deleteChat, listChats, loadChat, localAgentStatus, localAgentsAvailable, pickFolder, renameChat, revealFile, unarchiveChat } from "../lib/native/agent";
+import { applyAgentEvent, stopTurn } from "./agentTurn";
+import { answerApproval, archiveChat, askLocalAgent, deleteChat, listChats, loadChat, localAgentStatus, localAgentsAvailable, pickFolder, renameChat, revealFile, unarchiveChat } from "../lib/native/agent";
 import { replayTurns, toConversation } from "./history";
 import { branchChat, canBranch } from "./branch";
 import { openExternal } from "../lib/native/auth";
-import { agentNameOf, avatarOf, folderName, loadSettings, saveSettings, type Settings } from "../lib/settings";
+import { accessOf, agentNameOf, avatarOf, folderName, loadSettings, saveSettings, type Settings } from "../lib/settings";
 import { SetupCard, type Blocker } from "./Setup";
 import { ModelPicker } from "./ModelPicker";
 import type { Effort } from "@netmesh/shared";
@@ -42,9 +42,6 @@ const NARROW = "(max-width: 860px)";
 type Overlay = "none" | "menu" | "rename" | "delete" | "search" | "key" | "account";
 type ToastState = { text: string; undo?: () => void } | null;
 type Patch = Partial<AssistantMessage> | ((m: AssistantMessage) => Partial<AssistantMessage>);
-
-// Approvals come back with ORY-341; until then no chat needs you.
-const needsYou = () => false;
 
 export function Workspace() {
   // Sample chats are for browser development only; in the desktop app the list is Claude Code's saved sessions.
@@ -99,6 +96,7 @@ export function Workspace() {
   // The local agent is the main agent; Atlas in the cloud only answers outside the desktop app (browser dev builds).
   const agentId = conv?.agentId ?? (localAgentsAvailable() ? LOCAL : "atlas");
   const folder = conv ? conv.cwd ?? null : settings.folder ?? null;
+  const access = accessOf(settings);
   const run = nowRun(chats);
   const files = readFiles(chats);
   const lastMsg = conv?.messages[conv.messages.length - 1];
@@ -147,11 +145,11 @@ export function Workspace() {
   // ---- Real local agent (desktop app only). ----
   const runAgent = (cid: string, mid: string, prompt: string, cwd: string, opts: { sessionId?: string; model?: string; effort?: Effort; fork?: Conversation["fork"] }) => {
     cancels.current[cid]?.();
-    patch(cid, mid, { phase: "thinking", live: true, started: Date.now(), steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined, prompt, messageId: undefined });
+    patch(cid, mid, { phase: "thinking", live: true, started: Date.now(), steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined, prompt, messageId: undefined, waiting: undefined });
     let rejected: Limit | undefined;
     // A branch's first send forks the saved chat; the new session keeps the branch's title, not the original's.
     const branchTitle = opts.fork && chats.find((c) => c.id === cid)?.title;
-    cancels.current[cid] = askLocalAgent(prompt, cwd, opts, (e) => {
+    cancels.current[cid] = askLocalAgent(prompt, cwd, { ...opts, access }, (e) => {
       if (e.type === "session") {
         setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, sessionId: e.sessionId, fork: undefined } : c)));
         if (branchTitle) renameChat(e.sessionId, branchTitle).catch(() => {});
@@ -234,8 +232,8 @@ export function Workspace() {
 
   const stop = () => {
     if (!conv || !lastMsg || lastMsg.role !== "assistant") return;
-    cancels.current[conv.id]?.();
-    patch(conv.id, lastMsg.id, (m) => (m.words || (m.prompt && m.reply?.length) ? { phase: "stopped" } : { phase: "idle", steps: undefined, live: false }));
+    cancels.current[conv.id]?.(); // the sidecar declines a waiting card, then ends the turn
+    patch(conv.id, lastMsg.id, stopTurn);
   };
 
   /** Re-runs a real agent turn in place. */
@@ -253,6 +251,11 @@ export function Workspace() {
       retry: () => m.prompt && again(m, m.prompt),
       reconnect: conv!.agentId === LOCAL ? () => setOverlay("key") : undefined,
       branch: !busy && canBranch(conv!, m) ? () => branchFrom(conv!, m) : undefined,
+      // Settled here at once, so the card can't be answered twice; the sidecar confirms with its own approval_done.
+      approve: (a, allow) => {
+        patch(cid, m.id, (x) => applyAgentEvent(x, { id: a.id, type: "approval_done", toolId: a.toolId, allowed: allow }));
+        answerApproval(a.id, a.toolId, allow).catch(() => {}); // a sidecar that's gone already ended the turn with an error
+      },
     };
   };
 
@@ -289,8 +292,13 @@ export function Workspace() {
   const optionsReturn = () => document.querySelector<HTMLElement>(".ws-more")?.focus();
   const closeOverlay = () => { setOverlay("none"); requestAnimationFrame(optionsReturn); };
 
-  const removeCurrent = (verb: "archived" | "deleted", removed = conv) => {
-    if (!removed) return;
+  const removeCurrent = (verb: "archived" | "deleted", chat = conv) => {
+    if (!chat) return;
+    // Closing a chat whose card waits declines it and ends the turn, as Stop does; the chat comes back (Undo) stopped.
+    const waiting = needsYou(chat);
+    if (waiting) cancels.current[chat.id]?.();
+    const removed = !waiting ? chat
+      : { ...chat, messages: chat.messages.map((m) => (m.role === "assistant" && m.waiting?.length ? { ...m, ...stopTurn(m) } : m)) };
     const idx = chats.findIndex((c) => c.id === removed.id);
     const rest = chats.filter((c) => c.id !== removed.id);
     setChats((cs) => cs.filter((c) => c.id !== removed.id));
@@ -371,14 +379,14 @@ export function Workspace() {
           onPick={pick} onRename={rename} onChatMenu={chatMenu} onAgent={(e) => openSettings("agent", e.currentTarget)} nav={navButtons} onAccount={() => setOverlay("account")}
         />
         <ChatPane
-          conv={conv} agentName={agent.name} firstName={user?.firstName?.trim() || null} busy={busy}
+          conv={conv} agentName={agent.name} access={access} firstName={user?.firstName?.trim() || null} busy={busy}
           folder={folder} onChangeFolder={localAgentsAvailable() ? changeFolder : undefined}
           picker={agentId === LOCAL && models.length > 0 && <ModelPicker models={models} {...choiceFor(conv)} onChange={pickModel} />} blocked={!!blocker && blocker !== "error"}
           setup={(blocker ?? (localAgentsAvailable() && !folder ? "folder" : null)) && (
             <SetupCard blocker={blocker ?? "folder"} agentName={agent.name} error={status && "error" in status ? status.error : undefined}
               onInstall={() => void openExternal("https://claude.com/claude-code")} onUseKey={() => setOverlay("key")}
               onChooseFolder={() => void chooseDefaultFolder()} onCheck={checkStatus} />
-          )} toolsOn={AGENT_TOOLS.length}
+          )} toolsOn={toolsFor(access).length}
           hint={agentId === LOCAL && <LimitHint limit={limit} agentName={agent.name}
             onUseKey={status && "billing" in status && status.billing === "plan" ? () => setOverlay("key") : undefined} />}
           actionsFor={actionsFor} onSend={send} onStop={stop} onOptions={() => setOverlay("menu")}
@@ -389,7 +397,7 @@ export function Workspace() {
           onOpenDrawer={setDrawer} drawer={drawer}
         />
         <ActivityPanel
-          tab={tab} onTab={setTab} agentName={agent.name} run={run} recent={recentSteps(chats)} files={files}
+          tab={tab} onTab={setTab} agentName={agent.name} access={access} run={run} recent={recentSteps(chats)} files={files}
           onOpenFile={openFile} onClose={() => setDrawer("none")}
         />
         <div className="ws-scrim" aria-hidden="true" onClick={() => setDrawer("none")} />
