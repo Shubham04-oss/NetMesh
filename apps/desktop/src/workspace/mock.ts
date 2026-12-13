@@ -57,6 +57,8 @@ export type AssistantMessage = {
   context?: { used: number; max: number };
   /** Local agent only: prompts the user might send next, offered under the last finished reply. */
   suggestions?: string[];
+  /** Local agent only: the reply's saved id, where New Chat from Here branches from. */
+  messageId?: string;
 };
 export type Message = UserMessage | AssistantMessage;
 
@@ -74,6 +76,10 @@ export type Conversation = {
   /** Model and effort this chat asks with; unset means the defaults in settings. */
   model?: string;
   effort?: Effort;
+  /** A branch not sent yet: its first message forks this saved chat at this reply. */
+  fork?: { sessionId: string; at: string };
+  /** A branch: the title of the chat it was made from. */
+  branchedFrom?: string;
 };
 
 export const agents: Agent[] = [

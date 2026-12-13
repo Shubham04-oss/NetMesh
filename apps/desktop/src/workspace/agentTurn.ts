@@ -32,7 +32,7 @@ export function applyAgentEvent(m: AssistantMessage, e: AgentEvent): Partial<Ass
       const n = steps.length;
       const secs = Math.max(1, Math.round(e.ms / 1000));
       // Suggestions from an earlier run of this turn (Retry) are stale; new ones arrive after "done".
-      return { phase: "done", open: false, chip: n ? `Worked for ${secs}s · ${n} step${n === 1 ? "" : "s"}` : `Worked for ${secs}s`, suggestions: undefined };
+      return { phase: "done", messageId: e.messageId, open: false, chip: n ? `Worked for ${secs}s · ${n} step${n === 1 ? "" : "s"}` : `Worked for ${secs}s`, suggestions: undefined };
     }
     case "context":
       return { context: { used: e.used, max: e.max } };

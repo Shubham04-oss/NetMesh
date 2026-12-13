@@ -22,13 +22,13 @@ describe("saved chats", () => {
         { id: "h", type: "tool", toolId: "t2", label: "Reading b.md", doneLabel: "Read b.md" }, // cut off by Stop
         { id: "h", type: "text", text: "A readme.\n- one" },
       ] },
-      { prompt: "And now?", events: [{ id: "h", type: "text", text: "Still a readme." }] },
+      { prompt: "And now?", events: [{ id: "h", type: "text", text: "Still a readme." }], messageId: "r2" },
     ]);
     expect(q1).toEqual({ id: "h0u", role: "user", text: "What is here?" });
     expect(a1).toMatchObject({ phase: "done", open: false, chip: "2 steps", stepStatus: ["done", "fail"], prompt: "What is here?",
       reply: [{ text: "A readme." }, { text: "one", bullet: true }] });
     expect(a1).not.toHaveProperty("live");
     expect(q2).toMatchObject({ role: "user", text: "And now?" });
-    expect(a2).toMatchObject({ phase: "done", steps: undefined, reply: [{ text: "Still a readme." }] });
+    expect(a2).toMatchObject({ phase: "done", steps: undefined, reply: [{ text: "Still a readme." }], messageId: "r2" }); // so it can be branched
   });
 });

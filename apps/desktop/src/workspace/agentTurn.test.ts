@@ -18,8 +18,8 @@ describe("agent turn", () => {
     expect(m.stepStatus).toEqual(["done", "fail"]);
     m = step(m, { id: "x", type: "text", text: "Answer" });
     expect(m).toMatchObject({ phase: "streaming", reply: [{ text: "Answer" }] });
-    m = step(m, { id: "x", type: "done", turns: 2, ms: 6400 });
-    expect(m).toMatchObject({ phase: "done", chip: "Worked for 6s · 2 steps" });
+    m = step(m, { id: "x", type: "done", turns: 2, ms: 6400, messageId: "r1" });
+    expect(m).toMatchObject({ phase: "done", chip: "Worked for 6s · 2 steps", messageId: "r1" });
   });
 
   it("ignores results for unknown tools and shows errors", () => {

@@ -24,6 +24,6 @@ export function replayTurns(turns: HistoryTurn[]): Message[] {
       // A tool that never answered was cut off by Stop.
       ? { phase: "done", open: false, chip: `${n} step${n === 1 ? "" : "s"}`, stepStatus: m.stepStatus?.map((s) => (s === "run" ? "fail" : s)) }
       : { phase: "done", steps: undefined }; // no tools: shown like any finished reply
-    return [{ id: `h${i}u`, role: "user", text: t.prompt }, { ...m, ...end }];
+    return [{ id: `h${i}u`, role: "user", text: t.prompt }, { ...m, ...end, messageId: t.messageId }];
   });
 }

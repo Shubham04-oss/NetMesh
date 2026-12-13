@@ -1,5 +1,6 @@
 import type { AssistantMessage, ReplyBlock, StepStatus } from "./mock";
 import { Markdown } from "./Markdown";
+import { COMMANDS } from "../lib/commands";
 import { CheckIcon, ChevronRight, CrossSmall, StepGlyph, TickSmall } from "./icons";
 
 export const BUSY = ["thinking", "tools", "streaming"];
@@ -10,7 +11,19 @@ export type TurnActions = {
   retry: () => void;
   /** Local agent only: change how it signs in to Claude. */
   reconnect?: () => void;
+  /** New Chat from Here; missing while the chat replies, and on Atlas chats. */
+  branch?: () => void;
 };
+
+/** Under a finished reply. */
+function ReplyActions({ m, act }: { m: AssistantMessage; act: TurnActions }) {
+  if (m.phase !== "done") return null;
+  return (
+    <div className="ap-actions">
+      <button type="button" className="btn-quiet c-pill-sm" disabled={!act.branch} onClick={act.branch}>{COMMANDS.branch.label}</button>
+    </div>
+  );
+}
 
 /** The reply split into words, in the order they stream. */
 export function replyWords(reply: ReplyBlock[]) {
@@ -50,6 +63,7 @@ export function AssistantTurn({ m, act, agentName }: { m: AssistantMessage; act:
           </div>
         )}
         {m.raw ? <div className="msg-body"><Markdown text={m.raw} /></div> : m.reply && <StaticReply blocks={m.reply} />}
+        <ReplyActions m={m} act={act} />
       </div>
     );
   }
@@ -127,6 +141,7 @@ export function AssistantTurn({ m, act, agentName }: { m: AssistantMessage; act:
           </div>
         </div>
       )}
+      <ReplyActions m={m} act={act} />
     </>
   );
 }

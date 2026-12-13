@@ -20,6 +20,7 @@ import { BUSY, type TurnActions } from "./Turn";
 import { applyAgentEvent } from "./agentTurn";
 import { archiveChat, askLocalAgent, deleteChat, listChats, loadChat, localAgentStatus, localAgentsAvailable, pickFolder, renameChat, revealFile, unarchiveChat } from "../lib/native/agent";
 import { replayTurns, toConversation } from "./history";
+import { branchChat, canBranch } from "./branch";
 import { openExternal } from "../lib/native/auth";
 import { agentNameOf, avatarOf, folderName, loadSettings, saveSettings, type Settings } from "../lib/settings";
 import { SetupCard, type Blocker } from "./Setup";
@@ -143,12 +144,17 @@ export function Workspace() {
   useEffect(() => () => Object.values(cancels.current).forEach((c) => c()), []);
 
   // ---- Real local agent (desktop app only). ----
-  const runAgent = (cid: string, mid: string, prompt: string, cwd: string, opts: { sessionId?: string; model?: string; effort?: Effort }) => {
+  const runAgent = (cid: string, mid: string, prompt: string, cwd: string, opts: { sessionId?: string; model?: string; effort?: Effort; fork?: Conversation["fork"] }) => {
     cancels.current[cid]?.();
-    patch(cid, mid, { phase: "thinking", live: true, started: Date.now(), steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined, prompt });
+    patch(cid, mid, { phase: "thinking", live: true, started: Date.now(), steps: [], stepStatus: [], reply: [], raw: "", error: undefined, chip: undefined, prompt, messageId: undefined });
     let rejected: Limit | undefined;
+    // A branch's first send forks the saved chat; the new session keeps the branch's title, not the original's.
+    const branchTitle = opts.fork && chats.find((c) => c.id === cid)?.title;
     cancels.current[cid] = askLocalAgent(prompt, cwd, opts, (e) => {
-      if (e.type === "session") setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, sessionId: e.sessionId } : c)));
+      if (e.type === "session") {
+        setChats((cs) => cs.map((c) => (c.id === cid ? { ...c, sessionId: e.sessionId, fork: undefined } : c)));
+        if (branchTitle) renameChat(e.sessionId, branchTitle).catch(() => {});
+      }
       else if (e.type === "limit") { rejected = e.status === "rejected" ? e : undefined; setLimit(e); }
       // Out of plan usage: the error says what the hint says, not Claude Code's own text.
       else if (e.type === "error" && rejected) {
@@ -205,7 +211,7 @@ export function Workspace() {
       const cwd = target?.cwd ?? settings.folder ?? (await chooseDefaultFolder());
       if (!cwd) return; // picker cancelled: keep the draft unsent
       const { cid, mid } = addTurn(text, target, LOCAL, cwd);
-      runAgent(cid, mid, text, cwd, { sessionId: target?.sessionId, ...choiceFor(target) });
+      runAgent(cid, mid, text, cwd, { sessionId: target?.sessionId, fork: target?.fork, ...choiceFor(target) });
     } else {
       const { cid, mid, history } = addTurn(text, target, "atlas");
       void runAtlas(cid, mid, history);
@@ -234,7 +240,7 @@ export function Workspace() {
   /** Re-runs a real agent turn in place. */
   const again = (m: AssistantMessage, prompt: string) => {
     if (!conv) return;
-    if (conv.agentId === LOCAL && conv.cwd) return runAgent(conv.id, m.id, prompt, conv.cwd, { sessionId: conv.sessionId, ...choiceFor(conv) });
+    if (conv.agentId === LOCAL && conv.cwd) return runAgent(conv.id, m.id, prompt, conv.cwd, { sessionId: conv.sessionId, fork: conv.fork, ...choiceFor(conv) });
     void runAtlas(conv.id, m.id, conv.messages.slice(0, conv.messages.findIndex((x) => x.id === m.id)));
   };
 
@@ -245,7 +251,17 @@ export function Workspace() {
       resume: () => m.prompt && again(m, "Continue where you left off."),
       retry: () => m.prompt && again(m, m.prompt),
       reconnect: conv!.agentId === LOCAL ? () => setOverlay("key") : undefined,
+      branch: !busy && canBranch(conv!, m) ? () => branchFrom(conv!, m) : undefined,
     };
+  };
+
+  /** New Chat from Here: opens the branch with the composer focused (ChatPane focuses it on a chat switch). */
+  const branchFrom = (c: Conversation, m: AssistantMessage) => {
+    const b = branchChat(c, m);
+    setChats((cs) => [b, ...cs]);
+    setCurrentId(b.id);
+    setDrawer("none");
+    setOverlay("none");
   };
 
   // ---- Navigation ----

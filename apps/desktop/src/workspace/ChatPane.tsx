@@ -9,20 +9,22 @@ import banner from "../assets/oryxa/ring-banner-right-2400.webp";
 import { ArrowUp, FolderIcon, MenuIcon, MoreIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
 import { folderName } from "../lib/settings";
 import { copyText, selectionIn, showContextMenu } from "../lib/native/menu";
+import { COMMANDS } from "../lib/commands";
 
 /** The reply as Markdown: what the agent sent, or the blocks of a reply loaded from history. */
 export function replyMarkdown(m: AssistantMessage): string {
   return m.raw ?? (m.reply ?? []).map((b) => (b.bullet ? `- ${b.text}` : b.text)).join("\n\n");
 }
 
-/** Copy (the selection, else the reply as shown) and Copy as Markdown. */
-function replyMenu(m: AssistantMessage, e: React.MouseEvent<HTMLElement>) {
+/** Copy (the selection, else the reply as shown), Copy as Markdown, and New Chat from Here on finished replies. */
+function replyMenu(m: AssistantMessage, e: React.MouseEvent<HTMLElement>, branch?: () => void) {
   const markdown = replyMarkdown(m);
   if (!markdown.trim()) return;
   const text = selectionIn(e.currentTarget) || e.currentTarget.querySelector<HTMLElement>(".msg-body")?.innerText || markdown;
   showContextMenu(e, [
     { label: "Copy", action: () => void copyText(text) },
     { label: "Copy as Markdown", action: () => void copyText(markdown) },
+    ...(m.phase === "done" ? ["separator" as const, { label: COMMANDS.branch.label, action: () => branch?.(), enabled: !!branch }] : []),
   ]);
 }
 
@@ -107,6 +109,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
         <div className="ws-header-text" data-tauri-drag-region>
           <h1 className="trunc" title={title}>{title}</h1>
           <span className="ws-header-sub" title={folder ?? undefined}>{folder ? `${agentName} · ${folderName(folder)}` : `With ${agentName}`} · only you can see this</span>
+          {conv?.branchedFrom && <span className="ws-header-sub trunc">Branched from “{conv.branchedFrom}”</span>}
         </div>
         {conv && (
           <button type="button" className="btn-quiet ws-icon-btn ws-more" aria-label="Chat options" aria-haspopup="menu" onClick={onOptions}><MoreIcon /></button>
@@ -135,7 +138,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
             {conv.messages.map((m) => m.role === "user"
               ? <p key={m.id} className={`msg-user${m.id.startsWith("u") ? " rise-sm" : ""}`}>{m.text}</p>
               : (
-                <div key={m.id} style={{ display: "contents" }} onContextMenu={(e) => replyMenu(m, e)}>
+                <div key={m.id} style={{ display: "contents" }} onContextMenu={(e) => replyMenu(m, e, actionsFor(m).branch)}>
                   <AssistantTurn m={m} act={actionsFor(m)} agentName={agentName} />
                 </div>
               ))}

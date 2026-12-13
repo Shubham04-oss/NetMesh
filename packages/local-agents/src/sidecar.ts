@@ -9,7 +9,7 @@ import { findClaude } from "./claude-path";
 const running = new Map<string, AbortController>();
 const emit = (e: AgentEvent) => process.stdout.write(JSON.stringify(e) + "\n");
 
-async function ask({ id, prompt, cwd, sessionId, apiKey, model, effort }: Extract<AgentRequest, { type: "ask" }>) {
+async function ask({ id, prompt, cwd, sessionId, apiKey, model, effort, fork }: Extract<AgentRequest, { type: "ask" }>) {
   const claude = findClaude();
   if (!claude) return emit({ id, type: "error", message: "Claude Code isn't installed. Install it from claude.com/claude-code, sign in once, then try again." });
   const abortController = new AbortController();
@@ -17,7 +17,8 @@ async function ask({ id, prompt, cwd, sessionId, apiKey, model, effort }: Extrac
   let started: string | undefined;
   try {
     const turn = workspaceAgent(prompt, cwd, {
-      resume: sessionId,
+      // A branch: a new session holding the saved chat up to the reply it was made from.
+      ...(fork ? { resume: fork.sessionId, forkSession: true, resumeSessionAt: fork.at } : { resume: sessionId }),
       model,
       effort,
       pathToClaudeCodeExecutable: claude,
