@@ -1,7 +1,7 @@
 // Chat options (ChatOptions.dc.html): menu, inline rename, hold-to-delete dialog.
 import { useEffect, useRef, useState } from "react";
 import { ArchiveIcon, PencilIcon, TrashIcon } from "./icons";
-import { MOD } from "./Sidebar";
+import { MOD } from "../lib/commands";
 
 const KEYS = ["rename", "archive", "delete"] as const;
 type Key = (typeof KEYS)[number];
