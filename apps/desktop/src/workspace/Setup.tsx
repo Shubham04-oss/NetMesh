@@ -14,7 +14,7 @@ export function SetupCard({ blocker, agentName, error, onInstall, onUseKey, onCh
 }) {
   const check = <button type="button" className="btn-ghost pill-md" onClick={onCheck}>Check again</button>;
   const card = (title: string, body: React.ReactNode, actions: React.ReactNode) => (
-    <section className="card ws-setup rise-sm" aria-labelledby="ws-setup-t" role="status">
+    <section className="ws-setup" aria-labelledby="ws-setup-t" role="status">
       <h3 id="ws-setup-t">{title}</h3>
       <p>{body}</p>
       <div className="ws-setup-row">{actions}</div>
