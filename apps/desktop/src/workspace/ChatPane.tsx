@@ -26,7 +26,7 @@ function replyMenu(m: AssistantMessage, e: React.MouseEvent<HTMLElement>) {
   ]);
 }
 
-export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, picker, setup, blocked, busy, toolsOn, actionsFor, onSend, onStop, onOptions, onTools, onExpand, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
+export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, picker, setup, hint, blocked, busy, toolsOn, actionsFor, onSend, onStop, onOptions, onTools, onExpand, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
   conv: Conversation | null;
   agentName: string;
   /** Signed-in user's first name; the greeting drops it when missing. */
@@ -39,6 +39,8 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
   picker?: ReactNode;
   /** Shown in place of the suggestions until the agent can answer. */
   setup?: ReactNode;
+  /** One line above the composer, e.g. the Claude plan limit. */
+  hint?: ReactNode;
   /** Claude Code can't answer yet (not installed, signed out): sending waits for setup. */
   blocked: boolean;
   busy: boolean;
@@ -141,6 +143,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
       </div>
 
       <div className="ws-composer rise-sm" style={{ animationDelay: ".14s" }}>
+        {hint}
         <form className="field" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <label htmlFor="ask" className="sr-only">Message {agentName}</label>
           <textarea id="ask" ref={input} rows={2} placeholder={asked ? `Reply to ${agentName}` : `Ask ${agentName} anything`} value={draft}

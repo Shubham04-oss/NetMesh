@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { SDKMessage, SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
-import { BAD_KEY, SIGNED_OUT, eventMapper, toEvents, toHistory, toSessions, toolLabels } from "./events";
+import { BAD_KEY, SIGNED_OUT, eventMapper, toEvents, toHistory, toSessions, toUsage, toolLabels } from "./events";
 
 const m = (x: unknown) => x as SDKMessage;
 
@@ -86,4 +86,17 @@ test("splits a saved transcript into prompts and the events that answered them",
     ] },
     { prompt: "And now?", events: [{ id: "h", type: "text", text: "Still a readme." }] },
   ]);
+});
+
+test("maps rate limit events to limit events, in percent and epoch ms", () => {
+  const ev = (info: object) => toEvents("1", m({ type: "rate_limit_event", rate_limit_info: info }), "/w");
+  expect(ev({ status: "rejected", rateLimitType: "seven_day", utilization: 1, resetsAt: 1797000000 }))
+    .toEqual([{ id: "1", type: "limit", status: "rejected", window: "seven_day", used: 100, resetsAt: 1797000000000 }]);
+  expect(ev({ status: "allowed" })).toEqual([{ id: "1", type: "limit", status: "allowed", window: "unknown" }]);
+});
+
+test("maps plan usage windows; none when plan limits don't apply", () => {
+  expect(toUsage("1", { rate_limits: { five_hour: { utilization: 42, resets_at: "2026-12-13T16:30:00Z" }, seven_day: { utilization: null, resets_at: null } } }))
+    .toEqual({ id: "1", type: "usage", windows: [{ kind: "five_hour", used: 42, resetsAt: Date.parse("2026-12-13T16:30:00Z") }] });
+  expect(toUsage("1", { rate_limits: null })).toEqual({ id: "1", type: "usage" });
 });

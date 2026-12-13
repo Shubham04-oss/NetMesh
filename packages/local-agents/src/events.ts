@@ -1,5 +1,5 @@
 import { relative, resolve } from "node:path";
-import type { AccountInfo, ModelInfo, SDKMessage, SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { AccountInfo, ModelInfo, SDKControlGetUsageResponse, SDKMessage, SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent, HistoryTurn, SessionSummary } from "@netmesh/shared";
 
 type Input = Record<string, unknown>;
@@ -43,6 +43,12 @@ export function toEvents(id: string, msg: SDKMessage, cwd: string, usingKey = fa
     const detail = msg.subtype === "success" ? msg.result : ("errors" in msg ? msg.errors?.join("; ") : "") || msg.subtype;
     return [{ id, type: "error", message: detail || "The agent stopped with an error." }];
   }
+  if (msg.type === "rate_limit_event") {
+    const { status, rateLimitType, utilization, resetsAt } = msg.rate_limit_info;
+    // ponytail: utilization is a 0–1 fraction (Claude Code's ratelimit header) and resetsAt epoch seconds, per Claude Code's docs; the SDK types don't say which.
+    return [{ id, type: "limit", status, window: rateLimitType ?? "unknown",
+      ...(utilization != null ? { used: utilization * 100 } : {}), ...(resetsAt ? { resetsAt: resetsAt * 1000 } : {}) }];
+  }
   return [];
 }
 
@@ -57,6 +63,17 @@ export function toStatus(id: string, path: string, init: { account: AccountInfo;
   const models = init.models?.map((m) => ({ value: m.value, name: m.displayName, description: m.description,
     ...(m.supportsEffort && m.supportedEffortLevels?.length ? { efforts: m.supportedEffortLevels } : {}) }));
   return { id, type: "status", installed: true, path, version: init.claude_code_version, signedIn, email, organization, plan: subscriptionType, billing, models };
+}
+
+/** The "usage" answer from Claude Code's experimental usage call: the 5-hour and weekly plan windows it knows. */
+export function toUsage(id: string, res: Pick<SDKControlGetUsageResponse, "rate_limits">): AgentEvent {
+  const windows = (["five_hour", "seven_day"] as const).flatMap((kind) => {
+    const w = res.rate_limits?.[kind];
+    if (w?.utilization == null) return [];
+    const resetsAt = w.resets_at ? Date.parse(w.resets_at) : NaN;
+    return [{ kind, used: w.utilization, ...(Number.isFinite(resetsAt) ? { resetsAt } : {}) }];
+  });
+  return { id, type: "usage", ...(windows.length ? { windows } : {}) };
 }
 
 /**

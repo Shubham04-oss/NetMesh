@@ -1,0 +1,23 @@
+/* Settings > Claude (slice C). Rows follow the sheet's grid: a 120px right-aligned label column, then the value. */
+.ct { display: flex; flex-direction: column; gap: 10px; font-family: var(--ox-font-ui, inherit); font-size: var(--ox-text, 14.5px); color: var(--ox-ink); user-select: none; }
+.ct-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: center; column-gap: 16px; min-height: var(--ox-row, 31px); }
+.ct-label { text-align: right; color: var(--ox-ink-soft); }
+.ct-value { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ct-meta { font-size: var(--ox-text-sm, 12.5px); color: var(--ox-ink-muted); font-variant-numeric: tabular-nums; }
+.ct-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.ct-checking { display: inline-flex; align-items: center; gap: 6px; color: var(--ox-ink-muted); }
+.ct-btn { height: var(--ox-row, 31px); padding: 0 12px; border-radius: var(--ox-radius, 7px); font-size: var(--ox-text, 14.5px); }
+.ct-message { margin-left: 136px; display: flex; flex-direction: column; gap: 10px; }
+.ct-message p { margin: 0; line-height: 1.45; }
+.ct-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ct-usage { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+.ct-bar { height: 4px; border-radius: 2px; background: var(--ox-hair); overflow: hidden; }
+.ct-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--ox-ink-soft); }
+.ct-bar[data-level="needs"] > span { background: var(--ox-needs); }
+.ct-bar[data-level="full"] > span { background: var(--ox-danger); }
+/* Narrow sheet: labels stack above values. */
+@media (max-width: 860px) {
+  .ct-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .ct-label { grid-column: 1 / -1; text-align: left; font-size: var(--ox-text-sm, 12.5px); }
+  .ct-message { margin-left: 0; }
+}

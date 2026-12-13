@@ -29,9 +29,13 @@ process.stdin.on("data", (c) => {
       out({ type: "prompt_suggestion", suggestion: "Which file sets the port?", session_id: "${SID}", uuid: "u7" });
       out({ type: "system", subtype: "session_state_changed", state: "idle", sdk_host_only: true, session_id: "${SID}", uuid: "u8" });
     }
+    if (m.type === "control_request" && m.request.subtype === "get_usage") ok({ subscription_type: "max", rate_limits_available: true,
+      rate_limits: { five_hour: { utilization: 42, resets_at: "2026-12-13T16:30:00Z" }, seven_day: { utilization: 18, resets_at: null } } });
     if (m.type === "user") {
       if (process.env.FAKE_DONE) out({ type: "system", subtype: "session_state_changed", state: "running", sdk_host_only: true, session_id: "${SID}", uuid: "u5" });
       out({ type: "system", subtype: "init", session_id: "${SID}", uuid: "u0" });
+      if (JSON.stringify(m).includes("near my limit")) out({ type: "rate_limit_event", session_id: "${SID}", uuid: "u8",
+        rate_limit_info: { status: "allowed_warning", rateLimitType: "five_hour", utilization: 0.85, resetsAt: 1797179400 } });
       if (!process.env.FAKE_DONE) { tool(1); continue; }
       const dir = process.env.CLAUDE_CONFIG_DIR + "/projects/-w";
       mkdirSync(dir, { recursive: true });
@@ -185,4 +189,21 @@ test("after a finished turn, reports how full the context is and the suggested n
     { id: "a1", type: "context", used: 42000, max: 100000 },
     { id: "a1", type: "suggestions", items: ["Which file sets the port?"] },
   ]);
+}, 15_000);
+
+test("answers usage from Claude Code's plan windows", async () => {
+  const { events, send } = start();
+  send({ type: "usage", id: "u1" });
+  await until(() => events.length > 0);
+  expect(events).toEqual([{ id: "u1", type: "usage", windows: [
+    { kind: "five_hour", used: 42, resetsAt: Date.parse("2026-12-13T16:30:00Z") }, { kind: "seven_day", used: 18 },
+  ] }]);
+}, 15_000);
+
+test("passes rate limit changes during an ask on as limit events", async () => {
+  const { dir, events, send } = start();
+  send({ type: "ask", id: "a1", prompt: "am I near my limit?", cwd: dir });
+  await until(() => events.some((e) => e.type === "tool"));
+  expect(events.find((e) => e.type === "limit"))
+    .toEqual({ id: "a1", type: "limit", status: "allowed_warning", window: "five_hour", used: 85, resetsAt: 1797179400000 });
 }, 15_000);

@@ -1,9 +1,9 @@
 // Local agent sidecar: reads AgentRequest lines on stdin, writes AgentEvent lines on stdout.
 import { tmpdir } from "node:os";
-import { archiveSession, deleteSession, getSessionMessages, listSessions, query, renameSession, tagSession, unarchiveSession } from "@anthropic-ai/claude-agent-sdk";
+import { archiveSession, deleteSession, getSessionMessages, listSessions, query, renameSession, type Query, tagSession, unarchiveSession } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent, AgentRequest } from "@netmesh/shared";
 import { workspaceAgent, workspaceOptions } from "./index";
-import { eventMapper, ORYXA_TAG, toHistory, toSessions, toStatus } from "./events";
+import { eventMapper, ORYXA_TAG, toHistory, toSessions, toStatus, toUsage } from "./events";
 import { findClaude } from "./claude-path";
 
 const running = new Map<string, AbortController>();
@@ -51,9 +51,8 @@ async function ask({ id, prompt, cwd, sessionId, apiKey, model, effort }: Extrac
   }
 }
 
-async function status({ id, apiKey }: Extract<AgentRequest, { type: "status" }>) {
-  const claude = findClaude();
-  if (!claude) return emit({ id, type: "status", installed: false });
+/** Starts Claude Code without a prompt, so nothing reaches the model, runs `fn` once it is up, then ends it. */
+async function idle<T>(claude: string, apiKey: string | undefined, fn: (q: Query) => Promise<T>): Promise<T> {
   // A prompt stream that never yields: Claude Code starts and reports its account, and no message reaches the model.
   let stop!: () => void;
   const prompt = (async function* () { await new Promise<void>((r) => (stop = r)); })();
@@ -64,14 +63,25 @@ async function status({ id, apiKey }: Extract<AgentRequest, { type: "status" }>)
   let timer: Timer | undefined;
   const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Claude Code didn't answer in time.")), 20_000); });
   try {
-    emit(toStatus(id, claude, await Promise.race([q.initializationResult(), timeout])));
-  } catch (err) {
-    emit({ id, type: "error", message: err instanceof Error ? err.message : String(err) });
+    return await Promise.race([fn(q), timeout]);
   } finally {
     clearTimeout(timer);
     stop?.();
     q.close();
   }
+}
+
+async function status({ id, apiKey }: Extract<AgentRequest, { type: "status" }>) {
+  const claude = findClaude();
+  if (!claude) return emit({ id, type: "status", installed: false });
+  await answer(id, async () => toStatus(id, claude, await idle(claude, apiKey, (q) => q.initializationResult())));
+}
+
+async function usage({ id, apiKey }: Extract<AgentRequest, { type: "usage" }>) {
+  const claude = findClaude();
+  if (!claude) return emit({ id, type: "usage" });
+  // skipBehaviors: only the plan windows, without scanning a week of local transcripts.
+  await answer(id, async () => toUsage(id, await idle(claude, apiKey, (q) => q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }))));
 }
 
 /** Answers a request about saved chats with `work`'s event, or with its error. */
@@ -109,6 +119,7 @@ process.stdin.on("data", (chunk: string) => {
     if (req.type === "ask") void ask(req);
     else if (req.type === "cancel") running.get(req.id)?.abort();
     else if (req.type === "status") void status(req);
+    else if (req.type === "usage") void usage(req);
     else void sessions(req);
   }
 });
