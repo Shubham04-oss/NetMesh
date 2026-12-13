@@ -35,4 +35,12 @@ describe("agent turn", () => {
     m = step(m, { id: "x", type: "delta", text: "Found it:\n- one" });
     expect(m).toMatchObject({ phase: "streaming", reply: [{ text: "Looking now" }, { text: "Found it:" }, { text: "one", bullet: true }] });
   });
+
+  it("keeps the context and suggestions that arrive after the turn, dropping stale suggestions", () => {
+    let m = step({ ...base, suggestions: ["old"] }, { id: "x", type: "done", turns: 1, ms: 900 });
+    expect(m.suggestions).toBeUndefined();
+    m = step(m, { id: "x", type: "context", used: 42000, max: 100000 });
+    m = step(m, { id: "x", type: "suggestions", items: ["a", "b", "c", "d"] });
+    expect(m).toMatchObject({ phase: "done", context: { used: 42000, max: 100000 }, suggestions: ["a", "b", "c"] });
+  });
 });

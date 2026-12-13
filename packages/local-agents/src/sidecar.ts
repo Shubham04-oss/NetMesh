@@ -33,7 +33,13 @@ async function ask({ id, prompt, cwd, sessionId, apiKey, model, effort }: Extrac
     for await (const msg of turn) {
       if (msg.type === "system" && msg.subtype === "init") started = msg.session_id;
       if (abortController.signal.aborted) continue; // the app already showed the stop
-      for (const e of toEvents(msg)) emit(e);
+      for (const e of toEvents(msg)) {
+        emit(e);
+        // Claude Code is still open after the result, so it can say how full the context is (from the last response, no extra API call).
+        if (e.type !== "done") continue;
+        const u = await Promise.race([turn.getContextUsage({ detail: "summary" }), Bun.sleep(5000)]).catch(() => undefined);
+        if (u && u.maxTokens > 0 && !abortController.signal.aborted) emit({ id, type: "context", used: u.totalTokens, max: u.maxTokens });
+      }
     }
   } catch (err) {
     if (!abortController.signal.aborted) emit({ id, type: "error", message: err instanceof Error ? err.message : String(err) });

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AssistantMessage, Conversation } from "./mock";
 import { suggestions } from "./mock";
 import { AssistantTurn, type TurnActions } from "./Turn";
+import { ContextMeter } from "./ContextMeter";
+import { FollowUps } from "./FollowUps";
 import banner from "../assets/oryxa/ring-banner-right-2400.webp";
 import { ArrowUp, FolderIcon, MenuIcon, MoreIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
 import { folderName } from "../lib/settings";
@@ -59,6 +61,10 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
   const title = conv?.title ?? "New chat";
   const asked = !!conv?.messages.some((m) => m.role === "assistant" && m.live);
   const last = conv?.messages[conv.messages.length - 1];
+  // Both come only from the local agent, after a finished turn, so Atlas chats show neither.
+  const context = conv?.messages.filter((m): m is AssistantMessage => m.role === "assistant" && !!m.context).pop()?.context;
+  const followUps = last?.role === "assistant" && last.phase === "done" ? last.suggestions : undefined;
+  const pickFollowUp = (text: string) => { setDraft(text); input.current?.focus(); };
 
   // Follow the reply as it streams, unless the user scrolled up.
   useEffect(() => {
@@ -129,6 +135,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
                   <AssistantTurn m={m} act={actionsFor(m)} agentName={agentName} />
                 </div>
               ))}
+            {!!followUps?.length && <FollowUps items={followUps} onPick={pickFollowUp} />}
           </div>
         )}
       </div>
@@ -148,6 +155,7 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
             )}
             {picker}
             <button type="button" className="btn-ghost ws-tools-btn" onClick={onTools}><SlidersIcon />{n === 1 ? "1 tool on" : `${n} tools on`}</button>
+            {context && <ContextMeter {...context} />}
             <button type={busy ? "button" : "submit"} className={`${busy ? "btn-primary" : "btn-ghost"} ws-icon-btn ws-send`} style={{ width: 36, height: 36 }}
               aria-label={busy ? `Stop ${agentName}` : "Send"} aria-disabled={!busy && blocked} onClick={busy ? onStop : undefined}>
               <span className="c-sw" data-on={busy}><ArrowUp /><StopIcon /></span>

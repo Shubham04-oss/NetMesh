@@ -43,12 +43,15 @@ export const loadApiKey = () => invoke<string | null>("load_secret", API_KEY);
 export const saveApiKey = (value: string) => invoke<void>("save_secret", { ...API_KEY, value });
 export const clearApiKey = () => invoke<void>("clear_secret", API_KEY);
 
-/** Ask the local agent about `cwd`. Events stream to `onEvent` until "done" or "error". Returns a cancel function. */
+/**
+ * Ask the local agent about `cwd`. Events stream to `onEvent` until "error" or the returned cancel function runs; "context" and
+ * "suggestions" arrive after "done", so a finished ask keeps listening until the chat's next turn cancels it.
+ */
 export function askLocalAgent(prompt: string, cwd: string, opts: { sessionId?: string; model?: string; effort?: Effort }, onEvent: (e: AgentEvent) => void): () => void {
   const id = crypto.randomUUID();
   let cancelled = false;
   listeners.set(id, (e) => {
-    if (e.type === "done" || e.type === "error") listeners.delete(id);
+    if (e.type === "error") listeners.delete(id);
     onEvent(e);
   });
   loadApiKey()

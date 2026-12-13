@@ -53,6 +53,10 @@ export type AssistantMessage = {
   chip?: string;
   /** The question this turn answers, kept so a real agent turn can be retried. */
   prompt?: string;
+  /** Local agent only: how full the context window was after this turn, in tokens. */
+  context?: { used: number; max: number };
+  /** Local agent only: prompts the user might send next, offered under the last finished reply. */
+  suggestions?: string[];
 };
 export type Message = UserMessage | AssistantMessage;
 
