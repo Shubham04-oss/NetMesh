@@ -86,10 +86,10 @@ const MACOS_ZOOM: f64 = 0.9;
 /// macOS vibrancy comes from `tauri.macos.conf.json`; the zoom is set here, before the page paints.
 #[cfg(target_os = "macos")]
 fn apply_window_material(app: &tauri::App) -> &'static str {
-    if let Some(window) = app.get_webview_window("main") {
-        if let Err(err) = window.set_zoom(MACOS_ZOOM) {
-            eprintln!("failed to set webview zoom: {err}");
-        }
+    if let Some(window) = app.get_webview_window("main")
+        && let Err(err) = window.set_zoom(MACOS_ZOOM)
+    {
+        eprintln!("failed to set webview zoom: {err}");
     }
     "vibrancy"
 }

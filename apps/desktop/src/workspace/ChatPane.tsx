@@ -6,6 +6,23 @@ import { AssistantTurn, type TurnActions } from "./Turn";
 import banner from "../assets/oryxa/ring-banner-right-2400.webp";
 import { ArrowUp, FolderIcon, MenuIcon, MoreIcon, PulseIcon, SidebarIcon, SlidersIcon, StopIcon } from "./icons";
 import { folderName } from "../lib/settings";
+import { copyText, selectionIn, showContextMenu } from "../lib/native/menu";
+
+/** The reply as Markdown: what the agent sent, or the blocks of a reply loaded from history. */
+export function replyMarkdown(m: AssistantMessage): string {
+  return m.raw ?? (m.reply ?? []).map((b) => (b.bullet ? `- ${b.text}` : b.text)).join("\n\n");
+}
+
+/** Copy (the selection, else the reply as shown) and Copy as Markdown. */
+function replyMenu(m: AssistantMessage, e: React.MouseEvent<HTMLElement>) {
+  const markdown = replyMarkdown(m);
+  if (!markdown.trim()) return;
+  const text = selectionIn(e.currentTarget) || e.currentTarget.querySelector<HTMLElement>(".msg-body")?.innerText || markdown;
+  showContextMenu(e, [
+    { label: "Copy", action: () => void copyText(text) },
+    { label: "Copy as Markdown", action: () => void copyText(markdown) },
+  ]);
+}
 
 export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, picker, setup, blocked, busy, toolsOn, actionsFor, onSend, onStop, onOptions, onTools, onExpand, asideOpen, onToggleAside, onOpenDrawer, drawer }: {
   conv: Conversation | null;
@@ -107,7 +124,11 @@ export function ChatPane({ conv, agentName, firstName, folder, onChangeFolder, p
           <div className="ws-thread rise" style={{ animationDelay: ".06s" }} key={conv.id}>
             {conv.messages.map((m) => m.role === "user"
               ? <p key={m.id} className={`msg-user${m.id.startsWith("u") ? " rise-sm" : ""}`}>{m.text}</p>
-              : <AssistantTurn key={m.id} m={m} act={actionsFor(m)} agentName={agentName} />)}
+              : (
+                <div key={m.id} style={{ display: "contents" }} onContextMenu={(e) => replyMenu(m, e)}>
+                  <AssistantTurn m={m} act={actionsFor(m)} agentName={agentName} />
+                </div>
+              ))}
           </div>
         )}
       </div>
