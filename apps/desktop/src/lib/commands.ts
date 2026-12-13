@@ -8,8 +8,8 @@ export type Command = {
   label: string;
   /** In Tauri's accelerator syntax: the menu bar shows it, and `matchesShortcut` matches it for the keyboard. */
   shortcut?: string;
-  /** A focused text field keeps this shortcut (⌘⌫ deletes to the start of the line there). */
-  textFieldWins?: boolean;
+  /** A focused text field keeps this shortcut (⌘⌫ deletes to the start of the line there). "unlessEmpty": not an empty one. */
+  textFieldWins?: boolean | "unlessEmpty";
 };
 
 export type CommandId = "settings" | "newChat" | "chooseFolder" | "search" | "toggleSidebar" | "toggleActivity" | "stop" | "rename" | "archive" | "delete" | "undo" | "branch";
@@ -25,8 +25,9 @@ export const COMMANDS: Record<CommandId, Command> = {
   rename: { label: "Rename…" },
   archive: { label: "Archive" },
   delete: { label: "Delete…", shortcut: "CmdOrCtrl+Backspace", textFieldWins: true },
-  /** Takes back an archive while its toast shows. Not a menu bar item: Edit › Undo stays the text fields' own. */
-  undo: { label: "Undo", shortcut: "CmdOrCtrl+Z", textFieldWins: true },
+  /** Takes back an archive while its toast shows. Not a menu bar item: Edit › Undo stays the text fields' own.
+   *  An empty field doesn't keep ⌘Z: archiving leaves focus in the empty composer, where it would do nothing. */
+  undo: { label: "Undo", shortcut: "CmdOrCtrl+Z", textFieldWins: "unlessEmpty" },
   /** On a reply's right-click menu and action row only. */
   branch: { label: "New Chat from Here" },
 };
@@ -57,9 +58,10 @@ export function matchesShortcut(e: Keys, shortcut: string, mac = isMac): boolean
 }
 
 /** The command a key press runs: one that applies now, and isn't left to a focused text field. */
-export function commandForKey(e: Keys, actions: Actions, inTextField: boolean, mac = isMac): CommandId | null {
+export function commandForKey(e: Keys, actions: Actions, inTextField: boolean | "empty", mac = isMac): CommandId | null {
   for (const [id, c] of Object.entries(COMMANDS) as [CommandId, Command][]) {
-    if (!c.shortcut || !actions[id] || (inTextField && c.textFieldWins)) continue;
+    const fieldKeeps = inTextField && c.textFieldWins && !(inTextField === "empty" && c.textFieldWins === "unlessEmpty");
+    if (!c.shortcut || !actions[id] || fieldKeeps) continue;
     if (matchesShortcut(e, c.shortcut, mac)) return id;
   }
   return null;

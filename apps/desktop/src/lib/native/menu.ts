@@ -18,6 +18,10 @@ const run = (id: CommandId) => {
 const isTextField = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["checkbox", "radio", "button", "submit"].includes((el as HTMLInputElement).type)));
 
+/** "empty" for a text field with nothing in it, true for one with text, false outside text fields. */
+const textField = (el: EventTarget | null): boolean | "empty" =>
+  isTextField(el) && ((el as HTMLInputElement).value ?? (el as HTMLElement).textContent) === "" ? "empty" : isTextField(el);
+
 let labels: Partial<Record<CommandId, string>> = {};
 
 /** Enables the menu bar's items that apply now, and keeps their labels current (e.g. "Hide Sidebar"). */
@@ -41,7 +45,7 @@ export function useCommands(next: Actions, nextLabels: Partial<Record<CommandId,
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      const id = commandForKey(e, actions, isTextField(e.target));
+      const id = commandForKey(e, actions, textField(e.target));
       if (!id) return;
       // Handled here, so the menu bar doesn't also run it. Holding the keys down runs it once.
       e.preventDefault();

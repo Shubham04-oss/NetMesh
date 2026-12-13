@@ -97,8 +97,8 @@ export function ClaudeTab({ agentName, onKeyChange }: {
   return (
     <div className="ct" aria-busy={!status || undefined}>
       {body}
-      {/* Over the whole window, not inside the sheet (its open animation would contain a positioned child). */}
-      {keyOpen && createPortal(<ApiKeyDialog agentName={agentName} onClose={() => setKeyOpen(false)} onDone={(t) => { onKeyChange?.(t); check(); }} />,
+      {/* Over the whole window, not inside the sheet (its open animation would contain a positioned child), and above the sheet. */}
+      {keyOpen && createPortal(<div className="st-above"><ApiKeyDialog agentName={agentName} onClose={() => setKeyOpen(false)} onDone={(t) => { onKeyChange?.(t); check(); }} /></div>,
         document.querySelector(".ws") ?? document.body)}
     </div>
   );

@@ -46,4 +46,12 @@ describe("commandForKey", () => {
     expect(commandForKey(cmdBackspace, all, true, true)).toBeNull();
     expect(commandForKey(key("n", "KeyN", { metaKey: true }), all, true, true)).toBe("newChat");
   });
+
+  it("lets ⌘Z undo an archive from an empty text field, but leaves it to a field with text", () => {
+    const cmdZ = key("z", "KeyZ", { metaKey: true });
+    const undo = { ...all, undo: () => {} };
+    expect(commandForKey(cmdZ, undo, "empty", true)).toBe("undo");
+    expect(commandForKey(cmdZ, undo, true, true)).toBeNull();
+    expect(commandForKey(key("Backspace", "Backspace", { metaKey: true }), all, "empty", true)).toBeNull();
+  });
 });

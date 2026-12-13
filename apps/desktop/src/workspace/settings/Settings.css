@@ -6,6 +6,8 @@
   cursor: default; user-select: none; -webkit-user-select: none;
 }
 .st-ov * { box-sizing: border-box; }
+/* A dialog opened from Settings (the API key) sits over the sheet, not under it. */
+.st-above { position: absolute; inset: 0; z-index: 46; }
 .st-ov button { cursor: default; }
 .st-ov button:not(:disabled):active { scale: none; }
 .st-ov :focus-visible { outline: 2px solid var(--ox-focus, var(--ox-accent)); outline-offset: 2px; }
