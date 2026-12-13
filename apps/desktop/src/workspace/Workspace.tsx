@@ -28,7 +28,7 @@ import type { Effort } from "@netmesh/shared";
 import { useAuth } from "../features/auth";
 import { askAtlas, toCloudMessages } from "./cloud";
 import type { AgentEvent } from "@netmesh/shared";
-import { COMMANDS } from "../lib/commands";
+import { COMMANDS, type Actions } from "../lib/commands";
 import { showContextMenu, useCommands } from "../lib/native/menu";
 import { setWindowTitle } from "../lib/native/window";
 
@@ -115,12 +115,13 @@ export function Workspace() {
   }, []);
 
   // Saved chats join the list without replacing chats started before they arrived.
+  const [chatsLoading, setChatsLoading] = useState(localAgentsAvailable);
   useEffect(() => {
     if (!localAgentsAvailable()) return;
     listChats().then(
       (list) => setChats((cs) => [...cs, ...list.filter((s) => !cs.some((c) => c.sessionId === s.sessionId)).map((s) => toConversation(s, LOCAL))]),
       () => showToast("Couldn’t load your chats. Restart Oryxa to try again."),
-    );
+    ).finally(() => setChatsLoading(false));
   }, [showToast]);
 
   /** Loads a saved chat's messages the first time it is opened. A failed load leaves it as it was, to try again. */
@@ -312,7 +313,7 @@ export function Workspace() {
   const activityShown = asideDocked ? asideOpen : drawer === "activity";
   const toggleSidebar = () => (matchMedia(NARROW).matches ? setDrawer((d) => (d === "chats" ? "none" : "chats")) : setNavOpen((o) => !o));
   const toggleActivity = () => (asideDocked ? setAsideOpen((o) => !o) : setDrawer((d) => (d === "activity" ? "none" : "activity")));
-  useCommands(sheet ? {} : {
+  const commands: Actions = {
     settings: () => { setOverlay("none"); openSettings(); },
     newChat,
     chooseFolder: localAgentsAvailable() && (() => void changeFolder()),
@@ -324,10 +325,12 @@ export function Workspace() {
     archive: conv && (() => removeCurrent("archived")),
     delete: conv && (() => setOverlay("delete")),
     undo: toast?.undo,
-  }, {
+  };
+  const commandLabels = {
     toggleSidebar: sidebarShown ? "Hide Sidebar" : "Show Sidebar",
     toggleActivity: activityShown ? "Hide Activity" : "Show Activity",
-  });
+  };
+  useCommands(sheet ? {} : commands, commandLabels);
   const chatMenu = (c: Conversation, e: React.MouseEvent) => showContextMenu(e, [
     { label: COMMANDS.rename.label, action: () => { pick(c.id); setOverlay("rename"); } },
     { label: COMMANDS.archive.label, action: () => removeCurrent("archived", c) },
@@ -388,7 +391,9 @@ export function Workspace() {
       )}
       {overlay === "delete" && conv && <DeleteDialog title={conv.title} onCancel={closeOverlay} onDelete={() => removeCurrent("deleted")} />}
       {overlay === "search" && (
-        <SearchDialog chats={chats} files={files} agentName={agent.name} onClose={() => setOverlay("none")} onOpenChat={pick}
+        <SearchDialog chats={chats} files={files} loading={chatsLoading} agentName={agent.name}
+          folder={localAgentsAvailable() ? settings.folder ?? null : undefined} blocked={!!blocker}
+          actions={commands} labels={commandLabels} onClose={() => setOverlay("none")} onOpenChat={pick}
           onOpenFile={(p) => { setOverlay("none"); openFile(p); }}
           onAsk={(q) => { setOverlay("none"); send(q, true); }} />
       )}
